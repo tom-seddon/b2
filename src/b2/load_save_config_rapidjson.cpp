@@ -496,51 +496,6 @@ static bool GetEnumValue(T *value_ptr, const nlohmann::json &object, const char 
 //////////////////////////////////////////////////////////////////////////
 //////////////////////////////////////////////////////////////////////////
 
-static bool LoadKeycodeFromObject(uint32_t *keycode, const nlohmann::json &j_keycode, Messages *msg, const char *name_fmt, ...) {
-    if (!j_keycode.is_object()) {
-        msg->e.f("not an object: ");
-
-        va_list v;
-        va_start(v, name_fmt);
-        msg->e.v(name_fmt, v);
-        va_end(v);
-
-        msg->e.f("\n");
-        return false;
-    }
-
-    const nlohmann::json *j_keycode_name = GetValue(j_keycode, KEYCODE);
-    if (!j_keycode_name) {
-        *keycode = 0;
-        return true;
-    }
-
-    if (j_keycode_name->is_number()) {
-        *keycode = j_keycode_name->get<uint32_t>();
-    } else if (j_keycode_name->is_string()) {
-        const std::string *keycode_name = j_keycode_name->get_ptr<const std::string *>();
-        *keycode = (uint32_t)SDL_GetKeyFromName(keycode_name->c_str());
-        if (*keycode == 0) {
-            msg->w.f("unknown keycode: %s\n", keycode_name->c_str());
-            return false;
-        }
-    } else {
-        msg->w.f("keycode not number/string\n");
-        return false;
-    }
-
-    for (uint32_t mask = PCKeyModifier_Begin; mask != PCKeyModifier_End; mask <<= 1) {
-        bool value;
-        if (GetValue(&value, j_keycode, GetPCKeyModifierEnumName(mask))) {
-            if (value) {
-                *keycode |= mask;
-            }
-        }
-    }
-
-    return true;
-}
-
 static bool LoadKeycodeFromObject(uint32_t *keycode, rapidjson::Value *keycode_json, Messages *msg, const char *name_fmt, ...) {
     if (!keycode_json->IsObject()) {
         msg->e.f("not an object: ");
@@ -576,28 +531,6 @@ static bool LoadKeycodeFromObject(uint32_t *keycode, rapidjson::Value *keycode_j
     }
 
     return true;
-}
-
-static nlohmann::json SaveKeycodeObject(uint32_t keycode) {
-    nlohmann::json j_keycode = nlohmann::json::object();
-
-    if ((keycode & ~PCKeyModifier_All) != 0) {
-        for (uint32_t mask = PCKeyModifier_Begin; mask != PCKeyModifier_End; mask <<= 1) {
-            if (keycode & mask) {
-                j_keycode[GetPCKeyModifierEnumName(mask)] = true;
-            }
-        }
-
-        uint32_t sdl_keycode = keycode & ~PCKeyModifier_All;
-        const char *keycode_name = SDL_GetKeyName((SDL_Keycode)sdl_keycode);
-        if (strlen(keycode_name) == 0) {
-            j_keycode[KEYCODE] = (int64_t)sdl_keycode;
-        } else {
-            j_keycode[KEYCODE] = keycode_name;
-        }
-    }
-
-    return j_keycode;
 }
 
 static void SaveKeycodeObject(JSONWriter<StringStream> *writer, uint32_t keycode) {
@@ -691,50 +624,32 @@ static void SaveGlobals(JSONWriter<StringStream> *writer) {
 //////////////////////////////////////////////////////////////////////////
 //////////////////////////////////////////////////////////////////////////
 
-struct RecentPathsJSON {
+struct RecentPathsEntryJSON {
     std::vector<std::string> paths;
 };
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(RecentPathsJSON, paths);
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(RecentPathsEntryJSON, paths);
 
 static bool LoadRecentPaths(const nlohmann::json &j_recent_paths, Messages *msg) {
-    const std::vector<RecentPaths *> *all_paths = GetAllRecentPaths();
+    std::map<std::string, RecentPathsEntryJSON> paths_by_name;
 
-    if (j_recent_paths.is_null()) {
-        return true;
-    }
-
-    if (!j_recent_paths.is_object()) {
-        msg->e.f("not an object: %s\n", RECENT_PATHS);
+    std::string exc_what;
+    if (!LoadJSON(&paths_by_name, j_recent_paths, &exc_what)) {
+        msg->e.f("%s: %s\n", exc_what.c_str(), RECENT_PATHS);
         return false;
     }
 
-    for (auto &kv : j_recent_paths.items()) {
-        const std::string &name = kv.key();
+    const std::vector<RecentPaths *> *all_paths = GetAllRecentPaths();
 
-        LOGF(LOADSAVE, "Loading recent paths for: %s\n", name.c_str());
-
+    for (auto &name_and_paths : paths_by_name) {
         RecentPaths *found_paths = nullptr;
         for (RecentPaths *paths : *all_paths) {
-            if (paths->name == name) {
+            if (paths->name == name_and_paths.first) {
                 found_paths = paths;
                 break;
             }
         }
 
-        if (!found_paths) {
-            // stale data from some old arrangement - just ignore.
-            continue;
-        }
-
-        RecentPathsJSON paths;
-
-        std::string exc_what;
-        if (!LoadJSON(&paths, kv.value(), &exc_what)) {
-            msg->e.f("failed to load %s.%s: %s\n", RECENT_PATHS, name.c_str(), exc_what.c_str());
-            return false;
-        }
-
-        found_paths->SetPaths(std::move(paths.paths));
+        found_paths->SetPaths(std::move(name_and_paths.second.paths));
     }
 
     return true;
@@ -789,21 +704,17 @@ static bool LoadRecentPaths(rapidjson::Value *recent_paths,
 }
 
 static nlohmann::json SaveRecentPaths() {
-    nlohmann::json j_recent_paths = nlohmann::json::object();
+    std::map<std::string, RecentPathsEntryJSON> paths_by_name;
 
     const std::vector<RecentPaths *> *all_paths = GetAllRecentPaths();
 
     for (const RecentPaths *paths : *all_paths) {
         if (paths->GetNumPaths() > 0) {
-            RecentPathsJSON recent_paths;
-
-            recent_paths.paths = paths->GetPaths();
-
-            j_recent_paths[paths->name] = recent_paths;
+            paths_by_name[paths->name].paths = paths->GetPaths();
         }
     }
 
-    return j_recent_paths;
+    return paths_by_name;
 }
 
 static void SaveRecentPaths(JSONWriter<StringStream> *writer) {
@@ -1254,49 +1165,35 @@ static void SaveKeymaps(JSONWriter<StringStream> *writer) {
 //////////////////////////////////////////////////////////////////////////
 
 static bool LoadShortcuts(const nlohmann::json &j_shortcuts, Messages *msg) {
-    if (!j_shortcuts.is_object()) {
-        msg->e.f("not an object: %s\n", SHORTCUTS);
+    std::map<std::string, std::map<std::string, std::vector<KeymapKeyJSON>>> keys_by_cmd_by_window;
+
+    std::string exc_what;
+    if (!LoadJSON(&keys_by_cmd_by_window, j_shortcuts, &exc_what)) {
+        msg->e.f("%s: %s\n", exc_what.c_str(), SHORTCUTS);
         return false;
     }
 
-    for (nlohmann::json::const_iterator table_it = j_shortcuts.begin(); table_it != j_shortcuts.end(); ++table_it) {
-        const std::string &table_name = table_it.key();
+    for (const auto &window_and_keys_by_cmd : keys_by_cmd_by_window) {
         // TODO: bleargh. Should be storing these by name, not display text!
-        CommandTable2 *table2 = FindCommandTable2ByDisplayText(table_name);
+        CommandTable2 *table2 = FindCommandTable2ByDisplayText(window_and_keys_by_cmd.first);
         if (!table2) {
-            msg->w.f("unknown command table: %s\n", table_name.c_str());
+            msg->w.f("unknown command table: %s\n", window_and_keys_by_cmd.first.c_str());
             continue;
         }
 
-        const nlohmann::json &table_value = table_it.value();
-        if (!table_value.is_object()) {
-            msg->e.f("not an object: %s.%s\n", SHORTCUTS, table_name.c_str());
-            return false;
-        }
-
-        for (nlohmann::json::const_iterator command_it = table_value.begin(); command_it != table_value.end(); ++command_it) {
-            const std::string &command_name = command_it.key();
-            Command2 *command2 = table2->FindCommandByName(command_name);
+        for (const auto &cmd_and_keys : window_and_keys_by_cmd.second) {
+            Command2 *command2 = table2->FindCommandByName(cmd_and_keys.first);
             if (!command2) {
-                msg->w.f("unknown %s command: %s\n", table_name.c_str(), command_name.c_str());
-                continue;
-            }
-
-            const nlohmann::json &command_value = command_it.value();
-            if (!command_value.is_array()) {
-                msg->w.f("not an array: %s.%s.%s\n", SHORTCUTS, table_name.c_str(), command_name.c_str());
+                msg->w.f("unknown %s command: %s\n", window_and_keys_by_cmd.first.c_str(), cmd_and_keys.first.c_str());
                 continue;
             }
 
             table2->ClearMappingsByCommand(command2);
 
-            for (size_t i = 0; i < command_value.size(); ++i) {
-                uint32_t keycode;
-                if (!LoadKeycodeFromObject(&keycode, command_value[i], msg, "%s.%s.%s[%zu]", SHORTCUTS, table_name.c_str(), command_name.c_str(), i)) {
-                    continue;
+            for (const KeymapKeyJSON &key : cmd_and_keys.second) {
+                if (key.keycode.has_value()) {
+                    table2->AddMapping(*key.keycode, command2);
                 }
-
-                table2->AddMapping(keycode, command2);
             }
         }
     }
@@ -1357,26 +1254,29 @@ static bool LoadShortcuts(rapidjson::Value *shortcuts_json, Messages *msg) {
 }
 
 static nlohmann::json SaveShortcuts() {
-    nlohmann::json j_shortcuts;
+    std::map<std::string, std::map<std::string, std::vector<KeymapKeyJSON>>> keys_by_cmd_by_window;
 
-    ForEachCommandTable2([&j_shortcuts](CommandTable2 *table) -> void {
-        nlohmann::json *j_commands = &(j_shortcuts[table->GetDisplayText()] = nlohmann::json::object());
+    ForEachCommandTable2([&keys_by_cmd_by_window](CommandTable2 *table) -> void {
+        // TODO: bleargh. Should be storing these by name, not display text!
+        std::map<std::string, std::vector<KeymapKeyJSON>> *keys_by_cmd = &keys_by_cmd_by_window[table->GetDisplayText()];
 
-        table->ForEachCommand([table, j_commands](Command2 *command) -> void {
+        table->ForEachCommand([table, keys_by_cmd](Command2 *command) -> void {
             bool are_defaults;
             if (const std::vector<uint32_t> *pc_keys = table->GetPCKeysForCommand(&are_defaults, command)) {
                 if (!are_defaults) {
-                    nlohmann::json *j_keys = &((*j_commands)[command->GetName()] = nlohmann::json::array());
+                    std::vector<KeymapKeyJSON> *keys = &(*keys_by_cmd)[command->GetName()];
 
                     for (uint32_t pc_key : *pc_keys) {
-                        j_keys->push_back(SaveKeycodeObject(pc_key));
+                        KeymapKeyJSON key;
+                        key.keycode = pc_key;
+                        keys->push_back(key);
                     }
                 }
             }
         });
     });
 
-    return j_shortcuts;
+    return keys_by_cmd_by_window;
 }
 
 static void SaveShortcuts(JSONWriter<StringStream> *writer) {
