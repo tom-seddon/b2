@@ -1413,32 +1413,6 @@ static bool LoadROM(rapidjson::Value *rom_json,
     }
 }
 
-static nlohmann::json SaveROM(const BeebConfig::ROM &rom, const bool *writeable_, const ROMType *type_) {
-    bool writeable = writeable_ && *writeable_;
-    ROMType type = type_ ? *type_ : ROMType_16KB;
-
-    if (!writeable && !rom.standard_rom && rom.file_name.empty()) {
-        return nullptr;
-    }
-
-    nlohmann::json j_rom = nlohmann::json::object();
-
-    if (writeable) {
-        j_rom[WRITEABLE] = true;
-    }
-
-    if (rom.standard_rom) {
-        j_rom[STANDARD_ROM] = SaveEnum(Enum<StandardROM>{rom.standard_rom->rom});
-    } else {
-        if (!rom.file_name.empty()) {
-            j_rom[FILE_NAME] = rom.file_name;
-            j_rom[TYPE] = SaveEnum(Enum<ROMType>{type});
-        }
-    }
-
-    return j_rom;
-}
-
 static void SaveROM(JSONWriter<StringStream> *writer,
                     const BeebConfig::ROM &rom,
                     const bool *writeable_,
@@ -1471,6 +1445,116 @@ static void SaveROM(JSONWriter<StringStream> *writer,
     }
 }
 
+struct ROMJSON {
+    std::optional<Enum<StandardROM>> standard_rom;
+    std::optional<std::string> file_name;
+    std::optional<bool> writeable = false;
+    std::optional<Enum<ROMType>> type;
+};
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(ROMJSON, standard_rom, file_name, writeable, type);
+
+static void to_json_rom(nlohmann::json &j, const BeebConfig::ROM &rom, const bool *writeable_, const ROMType *type) {
+    bool writeable = writeable_ && *writeable_;
+
+    if (!writeable && !rom.standard_rom && rom.file_name.empty()) {
+        j = nullptr;
+        return;
+    }
+
+    // Annoyingly, this is no good, at least not while there's a test comparing
+    // it to the rapidjson output. std::optional values without a value are
+    // serialized as nullptr.
+
+    //ROMJSON rom_json;
+
+    //if (writeable) {
+    //    rom_json.writeable = true;
+    //}
+
+    //if (rom.standard_rom) {
+    //    rom_json.standard_rom = rom.standard_rom->rom;
+    //} else {
+    //    if (!rom.file_name.empty()) {
+    //        rom_json.file_name = rom.file_name;
+    //        rom_json.type = type ? *type : ROMType_16KB;
+    //    }
+    //}
+
+    //j = rom_json;
+
+    if (writeable) {
+        j[WRITEABLE] = true;
+    }
+
+    if (rom.standard_rom) {
+        j[STANDARD_ROM] = Enum<StandardROM>(rom.standard_rom->rom);
+    } else {
+        if (!rom.file_name.empty()) {
+            j[FILE_NAME] = rom.file_name;
+            j[TYPE] = Enum<ROMType>(type ? *type : ROMType_16KB);
+        }
+    }
+}
+
+static void to_json(nlohmann::json &j, const BeebConfig::SidewaysROM &rom) {
+    to_json_rom(j, rom, &rom.writeable, &rom.type);
+}
+
+static void to_json(nlohmann::json &j, const BeebConfig::ROM &rom) {
+    to_json_rom(j, rom, nullptr, nullptr);
+}
+
+static void from_json_rom(const nlohmann::json &j, BeebConfig::ROM &rom, bool *writeable, ROMType *type) {
+    if (j.is_null()) {
+        rom.file_name.clear();
+        rom.standard_rom = nullptr;
+        SetROMDefaults(writeable, type);
+    } else if (j.is_string()) {
+        // legacy format - as previously used for OS.
+        rom.file_name = j.get<std::string>();
+
+        // it might actually be a standard ROM, but...
+        rom.standard_rom = nullptr;
+
+        SetROMDefaults(writeable, type);
+    } else if (j.is_object()) {
+        rom.standard_rom = nullptr;
+        rom.file_name.clear();
+
+        ROMJSON rom_json = j.get<ROMJSON>();
+
+        if (rom_json.standard_rom.has_value()) {
+            rom.standard_rom = FindBeebROM(*rom_json.standard_rom);
+        } else if (rom_json.file_name.has_value()) {
+            rom.file_name = *rom_json.file_name;
+        }
+
+        SetROMDefaults(writeable, type);
+
+        if (writeable) {
+            if (rom_json.writeable.has_value()) {
+                *writeable = *rom_json.writeable;
+            }
+        }
+
+        if (type) {
+            if (rom_json.type.has_value()) {
+                *type = *rom_json.type;
+            }
+        }
+    } else {
+        throw nlohmann::json::type_error::create(302, "not object/string/null", nullptr);
+    }
+}
+
+static void from_json(const nlohmann::json &j, BeebConfig::SidewaysROM &rom) {
+    from_json_rom(j, rom, &rom.writeable, &rom.type);
+}
+
+static void from_json(const nlohmann::json &j, BeebConfig::ROM &rom) {
+    from_json_rom(j, rom, nullptr, nullptr);
+}
+
 static bool LoadROM(const nlohmann::json &j_rom, BeebConfig::SidewaysROM *rom, const std::string &json_path, Messages *msg) {
     return LoadROM(j_rom, rom, &rom->writeable, &rom->type, json_path, msg);
 }
@@ -1480,10 +1564,6 @@ static bool LoadROM(rapidjson::Value *rom_json,
                     const std::string &json_path,
                     Messages *msg) {
     return LoadROM(rom_json, rom, &rom->writeable, &rom->type, json_path, msg);
-}
-
-static nlohmann::json SaveROM(const BeebConfig::SidewaysROM &rom) {
-    return SaveROM(rom, &rom.writeable, &rom.type);
 }
 
 static void SaveROM(JSONWriter<StringStream> *writer, const BeebConfig::SidewaysROM &rom) {
@@ -1499,10 +1579,6 @@ static bool LoadROM(rapidjson::Value *rom_json,
                     const std::string &json_path,
                     Messages *msg) {
     return LoadROM(rom_json, rom, nullptr, nullptr, json_path, msg);
-}
-
-static nlohmann::json SaveROM(const BeebConfig::ROM &rom) {
-    return SaveROM(rom, nullptr, nullptr);
 }
 
 static void SaveROM(JSONWriter<StringStream> *writer, const BeebConfig::ROM &rom) {
@@ -1746,8 +1822,8 @@ static nlohmann::json SaveConfigs() {
         } else {
             nlohmann::json j_config = *config;
 
-            j_config[OS] = SaveROM(config->os);
-            j_config[TYPE] = SaveEnum(config->type_id);
+            j_config[OS] = config->os;
+            j_config[TYPE] = config->type_id;
 
             if (config->disc_interface) {
                 j_config[DISC_INTERFACE] = config->disc_interface->config_name;
@@ -1759,12 +1835,12 @@ static nlohmann::json SaveConfigs() {
                 nlohmann::json *j_roms = &(j_config[ROMS] = nlohmann::json::array());
 
                 for (size_t rom_idx = 0; rom_idx < 16; ++rom_idx) {
-                    j_roms->push_back(SaveROM(config->roms[rom_idx]));
+                    j_roms->push_back(config->roms[rom_idx]);
                 }
             }
 
-            j_config[PARASITE_OS_MASTER_TURBO] = SaveROM(config->parasite_os_master_turbo);
-            j_config[PARASITE_OS_EXTERNAL_3MHZ_65C02] = SaveROM(config->parasite_os_external_3MHz_65c02);
+            j_config[PARASITE_OS_MASTER_TURBO] = config->parasite_os_master_turbo;
+            j_config[PARASITE_OS_EXTERNAL_3MHZ_65C02] = config->parasite_os_external_3MHz_65c02;
 
             if (!config->nvram.empty()) {
                 j_config[NVRAM] = GetHexStringFromData(config->nvram);
