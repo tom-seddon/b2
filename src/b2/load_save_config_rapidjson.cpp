@@ -25,6 +25,7 @@
 #include "commands.h"
 #include "load_save_config_nlohmann_json.h"
 #include <shared/strings.h>
+#include <variant>
 
 //////////////////////////////////////////////////////////////////////////
 //////////////////////////////////////////////////////////////////////////
@@ -850,6 +851,82 @@ static void SaveSelectorDialogPersistentData(JSONWriter<StringStream> *writer) {
 //////////////////////////////////////////////////////////////////////////
 //////////////////////////////////////////////////////////////////////////
 
+struct KeymapKeyJSON {
+    std::optional<SDL_Scancode> scancode;
+    std::optional<uint32_t> keycode;
+};
+
+static void to_json(nlohmann::json &j, const KeymapKeyJSON &k) {
+    if (k.scancode.has_value()) {
+        const char *name = SDL_GetScancodeName(*k.scancode);
+        if (strlen(name) > 0) {
+            j = name;
+        } else {
+            j = *k.scancode;
+        }
+
+        return;
+    } else if (k.keycode.has_value()) {
+        uint32_t keycode = *k.keycode;
+        if ((keycode & ~PCKeyModifier_All) != 0) {
+            j = nlohmann::json::object();
+
+            for (uint32_t mask = PCKeyModifier_Begin; mask != PCKeyModifier_End; mask <<= 1) {
+                if (keycode & mask) {
+                    j[GetPCKeyModifierEnumName(mask)] = true;
+                }
+            }
+
+            uint32_t sdl_keycode = keycode & ~PCKeyModifier_All;
+            const char *keycode_name = SDL_GetKeyName((SDL_Keycode)sdl_keycode);
+            if (strlen(keycode_name) == 0) {
+                j[KEYCODE] = (int64_t)sdl_keycode;
+            } else {
+                j[KEYCODE] = keycode_name;
+            }
+
+            return;
+        }
+    }
+
+    j = nullptr;
+}
+
+static void from_json(const nlohmann::json &j, KeymapKeyJSON &k) {
+    if (j.is_string()) {
+        k.scancode = SDL_GetScancodeFromName(j.get_ref<const std::string &>().c_str());
+        // (and if it ends up unknown, so be it)
+    } else if (j.is_number()) {
+        k.scancode = (SDL_Scancode)j.get<uint32_t>();
+    } else if (j.is_object()) {
+        if (const nlohmann::json *j_keycode = GetValue(j, KEYCODE)) {
+            if (j_keycode->is_string()) {
+                const std::string *keycode_name = j_keycode->get_ptr<const std::string *>();
+                uint32_t keycode = (uint32_t)SDL_GetKeyFromName(keycode_name->c_str());
+                if (keycode == 0) {
+                    throw nlohmann::json::type_error::create(302, "unknown keycode: " + *keycode_name, nullptr);
+                }
+                k.keycode = keycode;
+            } else if (j_keycode->is_number()) {
+                k.keycode = j_keycode->get<uint32_t>();
+            } else {
+                throw nlohmann::json::type_error::create(302, "keycode not string/number", nullptr);
+            }
+
+            for (uint32_t mask = PCKeyModifier_Begin; mask != PCKeyModifier_End; mask <<= 1) {
+                bool value;
+                if (GetValue(&value, j, GetPCKeyModifierEnumName(mask))) {
+                    if (value) {
+                        *k.keycode |= mask;
+                    }
+                }
+            }
+        }
+    } else {
+        throw nlohmann::json::type_error::create(302, "keymap key not string/object", nullptr);
+    }
+}
+
 struct KeymapJSON {
     std::string name;
     bool keysyms = false;
@@ -858,8 +935,9 @@ struct KeymapJSON {
     bool show_master_keyboard_ui = true;
     bool show_compact_keyboard_ui = true;
     bool show_electron_keyboard_ui = true;
+    std::map<std::string, std::vector<KeymapKeyJSON>> keys;
 };
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(KeymapJSON, name, keysyms, prefer_shortcuts, show_bbc_keyboard_ui, show_master_keyboard_ui, show_compact_keyboard_ui, show_electron_keyboard_ui);
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(KeymapJSON, name, keysyms, prefer_shortcuts, show_bbc_keyboard_ui, show_master_keyboard_ui, show_compact_keyboard_ui, show_electron_keyboard_ui, keys);
 
 static bool LoadKeymaps(const nlohmann::json &j_keymaps, const char *keymaps_name, Messages *msg) {
     if (!j_keymaps.is_array()) {
@@ -878,76 +956,33 @@ static bool LoadKeymaps(const nlohmann::json &j_keymaps, const char *keymaps_nam
             continue;
         }
 
-        const nlohmann::json *j_keys = GetValue(j_keymap, KEYS);
-        if (!j_keys) {
-            msg->e.f("not found: %s[%zu].%s\n", keymap_partial.name.c_str(), keymap_idx, KEYS);
-            continue;
-        }
-
-        if (!j_keys->is_object()) {
-            msg->e.f("not an object: %s[%zu].%s\n", keymaps_name, keymap_idx, KEYS);
-            continue;
-        }
-
         BeebKeymap keymap(keymap_partial.name, keymap_partial.keysyms);
+
         if (keymap_partial.keysyms) {
-            for (nlohmann::json::const_iterator keys_it = j_keys->begin(); keys_it != j_keys->end(); ++keys_it) {
-                const std::string &beeb_sym_name = keys_it.key();
-                BeebKeySym beeb_sym = GetBeebKeySymByName(beeb_sym_name.c_str());
+            for (const auto &beeb_name_and_pc_keys : keymap_partial.keys) {
+                BeebKeySym beeb_sym = GetBeebKeySymByName(beeb_name_and_pc_keys.first.c_str());
                 if (beeb_sym < 0) {
-                    msg->w.f("unknown BBC keysym: %s\n", beeb_sym_name.c_str());
+                    msg->w.f("unknown BBC keysym: %s\n", beeb_name_and_pc_keys.first.c_str());
                     continue;
                 }
 
-                const nlohmann::json &value = keys_it.value();
-                if (!value.is_array()) {
-                    msg->e.f("not an array: %s.%s.%s.%s\n", keymaps_name, keymap_partial.name.c_str(), KEYS, beeb_sym_name.c_str());
-                    continue;
-                }
-
-                for (size_t i = 0; i < value.size(); ++i) {
-                    uint32_t keycode;
-                    if (!LoadKeycodeFromObject(&keycode, value[i], msg, "%s.%s.%s[%zu]", keymaps_name, keymap_partial.name.c_str(), KEYS, beeb_sym_name.c_str(), i)) {
-                        continue;
+                for (const KeymapKeyJSON &key : beeb_name_and_pc_keys.second) {
+                    if (key.keycode.has_value()) {
+                        keymap.SetMapping(*key.keycode, (int8_t)beeb_sym, true);
                     }
-
-                    keymap.SetMapping(keycode, (int8_t)beeb_sym, true);
                 }
             }
         } else {
-            for (nlohmann::json::const_iterator keys_it = j_keys->begin(); keys_it != j_keys->end(); ++keys_it) {
-                const std::string beeb_key_name = keys_it.key();
-                LOGF(LOADSAVE, "    Loading scancodes for: %s\n", beeb_key_name.c_str());
-                BeebKey beeb_key = GetBeebKeyByName(beeb_key_name.c_str());
+            for (const auto &beeb_name_and_pc_keys : keymap_partial.keys) {
+                BeebKey beeb_key = GetBeebKeyByName(beeb_name_and_pc_keys.first.c_str());
                 if (beeb_key < 0) {
-                    msg->w.f("unknown BBC key: %s\n", beeb_key_name.c_str());
+                    msg->w.f("unknown BBC key: %s\n", beeb_name_and_pc_keys.first.c_str());
                     continue;
                 }
 
-                const nlohmann::json &value = keys_it.value();
-
-                if (!value.is_array()) {
-                    msg->e.f("not an array: %s.%s.keys.%s\n", KEYS, keymap_partial.name.c_str(), beeb_key_name.c_str());
-                    continue;
-                }
-
-                for (size_t i = 0; i < value.size(); ++i) {
-                    const nlohmann::json &key = value[i];
-
-                    if (key.is_number_unsigned()) {
-                        uint32_t scancode = key.get<std::uint32_t>();
-                        keymap.SetMapping(scancode, (int8_t)beeb_key, true);
-                    } else if (key.is_string()) {
-                        const std::string *scancode_name = key.get_ptr<const std::string *>();
-                        uint32_t scancode = SDL_GetScancodeFromName(scancode_name->c_str());
-                        if (scancode == SDL_SCANCODE_UNKNOWN) {
-                            msg->w.f("unknown scancode: %s\n", scancode_name->c_str());
-                        } else {
-                            keymap.SetMapping(scancode, (int8_t)beeb_key, true);
-                        }
-                    } else {
-                        msg->e.f("not number/string: %s.%s.keys.%s[%zu]\n", keymaps_name, keymap_partial.name.c_str(), beeb_key_name.c_str(), i);
-                        continue;
+                for (const KeymapKeyJSON &key : beeb_name_and_pc_keys.second) {
+                    if (key.scancode.has_value()) {
+                        keymap.SetMapping(*key.scancode, (int8_t)beeb_key, true);
                     }
                 }
             }
@@ -1089,10 +1124,6 @@ static nlohmann::json SaveKeymaps() {
         keymap_partial.show_compact_keyboard_ui = keymap->show_compact_keyboard_ui;
         keymap_partial.show_electron_keyboard_ui = keymap->show_electron_keyboard_ui;
 
-        nlohmann::json j_keymap = keymap_partial;
-
-        nlohmann::json *j_keymap_keys = &(j_keymap[KEYS] = nlohmann::json::object());
-
         if (keymap->IsKeySymMap()) {
             for (int beeb_sym = 0; beeb_sym < 128; ++beeb_sym) {
                 const char *beeb_sym_name = GetBeebKeySymName((BeebKeySym)beeb_sym);
@@ -1105,9 +1136,12 @@ static nlohmann::json SaveKeymaps() {
                     continue;
                 }
 
-                nlohmann::json *j_keycodes = &((*j_keymap_keys)[beeb_sym_name] = nlohmann::json::array());
+                std::vector<KeymapKeyJSON> *keys = &keymap_partial.keys[beeb_sym_name];
+
                 for (const uint32_t *keycode = keycodes; *keycode != 0; ++keycode) {
-                    j_keycodes->push_back(SaveKeycodeObject(*keycode));
+                    KeymapKeyJSON key;
+                    key.keycode = *keycode;
+                    keys->push_back(key);
                 }
             }
         } else {
@@ -1122,18 +1156,17 @@ static nlohmann::json SaveKeymaps() {
                     continue;
                 }
 
-                nlohmann::json *j_keycodes = &((*j_keymap_keys)[beeb_key_name] = nlohmann::json::array());
+                std::vector<KeymapKeyJSON> *keys = &keymap_partial.keys[beeb_key_name];
+
                 for (const uint32_t *scancode = pc_keys; *scancode != 0; ++scancode) {
-                    const char *scancode_name = SDL_GetScancodeName((SDL_Scancode)*scancode);
-                    if (strlen(scancode_name) == 0) {
-                        j_keycodes->push_back((int64_t)*scancode);
-                    } else {
-                        j_keycodes->push_back(scancode_name);
-                    }
+                    KeymapKeyJSON key;
+                    key.scancode = (SDL_Scancode)*scancode;
+                    keys->push_back(key);
                 }
             }
         }
 
+        nlohmann::json j_keymap = keymap_partial;
         j_keymaps.push_back(std::move(j_keymap));
     }
 
@@ -1577,6 +1610,8 @@ static void SaveROM(JSONWriter<StringStream> *writer, const BeebConfig::ROM &rom
 }
 
 static bool LoadConfigs(const nlohmann::json &j_configs, const char *configs_path, Messages *msg) {
+    std::string exc_what;
+
     if (!j_configs.is_array()) {
         msg->e.f("not an array: %s\n", configs_path);
         return false;
@@ -1594,7 +1629,8 @@ static bool LoadConfigs(const nlohmann::json &j_configs, const char *configs_pat
 
         BeebConfig config;
 
-        if (!LoadConfigPartial(&config, j_config, msg)) {
+        if (!LoadJSON(&config, j_config, &exc_what)) {
+            msg->e.f("%s: %s\n", exc_what.c_str(), json_path.c_str());
             continue;
         }
 
@@ -1808,7 +1844,7 @@ static nlohmann::json SaveConfigs() {
         if (const nlohmann::json *j_data = config->GetJSONData()) {
             j_configs.push_back(*j_data);
         } else {
-            nlohmann::json j_config = SaveConfigPartial(*config);
+            nlohmann::json j_config = *config;
 
             j_config[OS] = SaveROM(config->os);
             j_config[TYPE] = SaveEnum(config->type_id);
