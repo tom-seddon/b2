@@ -785,7 +785,7 @@ void BeebThread::HardResetMessage::HardReset(CompletionFun *completion_fun,
     }
 
     ROMType rom_types[16];
-    for (int i = 0; i < 16; ++i) {
+    for (uint8_t i = 0; i < 16; ++i) {
         rom_types[i] = ts->current_config.config.roms[i].type;
     }
     auto beeb = std::make_unique<BBCMicro>(CreateBBCMicroType(ts->current_config.config.type_id, rom_types, type_flags),

@@ -1858,7 +1858,7 @@ class TestHTTPConfigOSWORD0Timeout : public TestHTTPAPI {
                 // Problem ROM should replace BASIC.
                 int8_t basic_bank = -1;
                 for (int8_t bank = 15; bank >= 0; --bank) {
-                    if (const BeebROM *beeb_rom = default_config->roms[bank].standard_rom) {
+                    if (const BeebROM *beeb_rom = default_config->roms[(uint8_t)bank].standard_rom) {
                         if (beeb_rom->rom == StandardROM_BASIC2) {
                             basic_bank = bank;
                             break;
