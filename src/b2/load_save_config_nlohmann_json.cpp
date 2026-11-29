@@ -48,20 +48,8 @@ KEY(parasite);
 KEY(parasite_os);
 KEY(joysticks);
 KEY(selector_dialog_persistent_data);
-
-static const std::string key_old_keymaps = "keymaps";
-static const std::string key_new_keymaps = "new_keymaps";
-
-static const std::string key_old_configs = "configs";
-static const std::string key_new_configs = "new_configs";
-
-//////////////////////////////////////////////////////////////////////////
-//////////////////////////////////////////////////////////////////////////
-
-struct ConfigExtra {
-    bool video_nula = BeebConfig::DEFAULT_VIDEO_NULA;
-};
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(ConfigExtra, video_nula);
+KEY(new_keymaps);
+KEY(new_configs);
 
 //////////////////////////////////////////////////////////////////////////
 //////////////////////////////////////////////////////////////////////////
@@ -568,7 +556,7 @@ struct BeebLinkJSON {
 };
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(BeebLinkJSON, urls);
 
-static void LoadBeebLink(const BeebLinkJSON &beeblink, Messages *msg) {
+static void LoadBeebLink(const BeebLinkJSON &beeblink) {
     BeebLinkHTTPHandler::SetServerURLs(beeblink.urls);
 }
 
@@ -693,7 +681,7 @@ struct JoysticksJSON {
 };
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(JoysticksJSON, device_names, swap_joysticks_when_shared);
 
-static void LoadJoysticks(const JoysticksJSON &joysticks, Messages *msg) {
+static void LoadJoysticks(const JoysticksJSON &joysticks) {
     JoysticksConfig config;
     for (uint8_t i = 0; i < joysticks.device_names.size() && i < NUM_BEEB_JOYSTICKS; ++i) {
         config.device_names[i] = joysticks.device_names[i];
@@ -808,7 +796,7 @@ bool LoadGlobalConfigNLohmannJSON(const std::string &path, Messages *msg) {
 
             SetDefaultTraceUISettings(config.trace);
 
-            LoadBeebLink(config.beeblink, msg);
+            LoadBeebLink(config.beeblink);
 
             if (const nlohmann::json *j_nvram = GetValue(j_config, key_nvram)) {
                 LOGF(LOADSAVE, "Loading old NVRAM.\n");
@@ -816,7 +804,7 @@ bool LoadGlobalConfigNLohmannJSON(const std::string &path, Messages *msg) {
                 LoadNVRAM(*j_nvram, &master_nvram, &compact_nvram, msg);
             }
 
-            LoadJoysticks(config.joysticks, msg);
+            LoadJoysticks(config.joysticks);
         } else {
             msg->w.f("%s: %s\n", exc_what.c_str(), path.c_str());
         }
