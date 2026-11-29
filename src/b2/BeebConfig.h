@@ -4,6 +4,7 @@
 //////////////////////////////////////////////////////////////////////////
 //////////////////////////////////////////////////////////////////////////
 
+#include "json.h"
 #include <string>
 #include <memory>
 #include <array>
@@ -11,7 +12,6 @@
 #include "roms.h"
 #include <beeb/BBCMicroParasiteType.h>
 #include <beeb/type.h>
-#include "json.h"
 #include <beeb/scsi.h>
 
 #include <shared/enum_decl.h>
@@ -79,7 +79,7 @@ class BeebConfig {
 
     Enum<BBCMicroTypeID> type_id{BBCMicroTypeID_B};
     ROM os;
-    SidewaysROM roms[16];
+    std::array<SidewaysROM, 16> roms;
 
     // TODO: there might be a more data-driven arrangement hiding in here
     // somewhere. But with only 2 copro types, it hangs together well enough.
@@ -132,6 +132,11 @@ class BeebConfig {
     nlohmann::json m_json_data;
 };
 
+void to_json(nlohmann::json &j, const BeebConfig::SidewaysROM &rom);
+void to_json(nlohmann::json &j, const BeebConfig::ROM &rom);
+void from_json(const nlohmann::json &j, BeebConfig::SidewaysROM &rom);
+void from_json(const nlohmann::json &j, BeebConfig::ROM &rom);
+
 // This only handles some of the BeebConfig properties. The remainder are dealt
 // with manually, for one reason or another (usually name mismatches or
 // inconvenient schema).
@@ -154,7 +159,11 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(BeebConfig,
                                                 hard_disk_dat_paths,
                                                 mmfs_enabled,
                                                 mmfs_config,
-                                                extra_debugging_hardware);
+                                                extra_debugging_hardware,
+                                                roms,
+                                                parasite_os_external_3MHz_65c02,
+                                                parasite_os_master_turbo,
+                                                os);
 
 void InitDefaultBeebConfigs();
 
