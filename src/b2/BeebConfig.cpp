@@ -50,8 +50,8 @@ static void to_json_rom(nlohmann::json &j, const BeebConfig::ROM &rom, const boo
     }
 
     // Annoyingly, this is no good, at least not while there's a test comparing
-    // it to the rapidjson output. std::optional values without a value are
-    // serialized as nullptr.
+    // it to the original rapidjson output. std::optional values without a value
+    // are serialized as nullptr.
 
     //ROMJSON rom_json;
 

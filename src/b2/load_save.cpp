@@ -11,7 +11,6 @@
 #include <ShlObj.h>
 #endif
 #include <shared/file_io.h>
-#include "load_save_config_rapidjson.h"
 #include "load_save_config_nlohmann_json.h"
 #include "native_ui.h"
 #include "BeebWindows.h"
@@ -501,7 +500,7 @@ void EnsureDefaultBeebKeymapsAvailable() {
 //////////////////////////////////////////////////////////////////////////
 //////////////////////////////////////////////////////////////////////////
 
-bool LoadGlobalConfig(bool use_rapidjson, Messages *messages) {
+bool LoadGlobalConfig(Messages *messages) {
     std::string fname = GetConfigFileName();
     if (fname.empty()) {
         messages->e.f("failed to load config file\n");
@@ -509,7 +508,6 @@ bool LoadGlobalConfig(bool use_rapidjson, Messages *messages) {
         return false;
     }
 
-    (void)use_rapidjson;
     bool good = LoadGlobalConfigNLohmannJSON(fname, messages);
     return good;
 }
@@ -517,7 +515,7 @@ bool LoadGlobalConfig(bool use_rapidjson, Messages *messages) {
 //////////////////////////////////////////////////////////////////////////
 //////////////////////////////////////////////////////////////////////////
 
-bool SaveGlobalConfig(bool use_rapidjson, Messages *messages) {
+bool SaveGlobalConfig(Messages *messages) {
     std::string fname = GetConfigFileName();
     if (fname.empty()) {
         messages->e.f("failed to save config file: %s\n", fname.c_str());
@@ -533,7 +531,6 @@ bool SaveGlobalConfig(bool use_rapidjson, Messages *messages) {
         return false;
     }
 
-    (void)use_rapidjson;
     bool good = SaveGlobalConfigNLohmannJSON(fname, messages);
     return good;
 }

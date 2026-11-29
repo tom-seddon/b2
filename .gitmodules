@@ -13,9 +13,6 @@
 [submodule "submodules/macdylibbundler"]
 	path = submodules/macdylibbundler
 	url = https://github.com/tom-seddon/macdylibbundler
-[submodule "submodules/rapidjson"]
-	path = submodules/rapidjson
-	url = https://github.com/tom-seddon/rapidjson
 [submodule "submodules/relacy"]
 	path = submodules/relacy
 	url = https://github.com/tom-seddon/relacy

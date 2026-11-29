@@ -82,8 +82,8 @@ void EnsureDefaultBeebKeymapsAvailable();
 
 // std::string SaveGlobalConfig();
 
-bool LoadGlobalConfig(bool use_rapidjson, Messages *messages);
-bool SaveGlobalConfig(bool use_rapidjson, Messages *messages);
+bool LoadGlobalConfig(Messages *messages);
+bool SaveGlobalConfig(Messages *messages);
 
 //////////////////////////////////////////////////////////////////////////
 //////////////////////////////////////////////////////////////////////////

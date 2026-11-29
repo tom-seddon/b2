@@ -141,35 +141,7 @@ static bool GetEnumValue(T *value_ptr, const nlohmann::json &object, const std::
 //////////////////////////////////////////////////////////////////////////
 //////////////////////////////////////////////////////////////////////////
 
-bool LoadConfigPartial(BeebConfig *config, const nlohmann::json &j, Messages *msg) {
-    return TryGet(config, j, msg);
-}
-
-//////////////////////////////////////////////////////////////////////////
-//////////////////////////////////////////////////////////////////////////
-
-nlohmann::json SaveConfigPartial(const BeebConfig &config) {
-    return config;
-}
-
-//////////////////////////////////////////////////////////////////////////
-//////////////////////////////////////////////////////////////////////////
-
-bool LoadTrace(TraceUISettings *settings, const nlohmann::json &j, Messages *msg) {
-    return TryGet(settings, j, msg);
-}
-
-//////////////////////////////////////////////////////////////////////////
-//////////////////////////////////////////////////////////////////////////
-
-nlohmann::json SaveTrace() {
-    return GetDefaultTraceUISettings();
-}
-
-//////////////////////////////////////////////////////////////////////////
-//////////////////////////////////////////////////////////////////////////
-
-void LoadWindows(const nlohmann::json::object_t &j, Messages *msg) {
+static void LoadWindows(const nlohmann::json::object_t &j, Messages *msg) {
     TryGet(&BeebWindows::defaults, j, msg);
 
     TryGet(&BeebWindows::defaults.display_filter, j, key_filter_bbc, msg);
@@ -213,7 +185,7 @@ void LoadWindows(const nlohmann::json::object_t &j, Messages *msg) {
 //////////////////////////////////////////////////////////////////////////
 //////////////////////////////////////////////////////////////////////////
 
-nlohmann::json::object_t SaveWindows() {
+static nlohmann::json::object_t SaveWindows() {
     nlohmann::json j = BeebWindows::defaults;
 
     j[key_filter_bbc] = BeebWindows::defaults.display_filter;
@@ -725,20 +697,6 @@ static void LoadNVRAM2(const nlohmann::json &j_nvram, std::vector<uint8_t> *nvra
 static void LoadNVRAM(const nlohmann::json &j_nvram, std::vector<uint8_t> *master_nvram, std::vector<uint8_t> *compact_nvram, Messages *msg) {
     LoadNVRAM2(j_nvram, master_nvram, msg, "Master");
     LoadNVRAM2(j_nvram, compact_nvram, msg, "MasterCompact");
-}
-
-//////////////////////////////////////////////////////////////////////////
-//////////////////////////////////////////////////////////////////////////
-
-static bool LoadTrace(const nlohmann::json &j_trace, Messages *msg) {
-    TraceUISettings settings;
-
-    if (!LoadTrace(&settings, j_trace, msg)) {
-        return false;
-    }
-
-    SetDefaultTraceUISettings(settings);
-    return true;
 }
 
 //////////////////////////////////////////////////////////////////////////

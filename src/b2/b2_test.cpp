@@ -3782,26 +3782,21 @@ class TestPreserveConfigJSON : public Test {
 //////////////////////////////////////////////////////////////////////////
 //////////////////////////////////////////////////////////////////////////
 
-class TestPreserveConfigNoRapidJSON : public Test {
+class TestPreserveConfig : public Test {
   public:
-    TestPreserveConfigNoRapidJSON(std::string config_file_name, bool enable_load_rapidjson, bool enable_save_rapidjson)
-        : m_config_file_name(config_file_name)
-        , m_enable_load_rapidjson(enable_load_rapidjson)
-        , m_enable_save_rapidjson(enable_save_rapidjson) {
+    TestPreserveConfig(std::string config_file_name)
+        : m_config_file_name(config_file_name) {
     }
 
     std::string GetFullName() const override {
         // the "_" thing makes it a bit easier to use from CMakeLists.txt.
-        return strprintf("b2ui.preserve_config_no_rapidjson.%s.%s.%s",
-                         BOOL_STR(m_enable_load_rapidjson),
-                         BOOL_STR(m_enable_save_rapidjson),
+        return strprintf("b2ui.preserve_config.%s",
                          m_config_file_name.empty() ? "_" : m_config_file_name.c_str());
     }
 
     void Run() override {
         if (m_config_file_name.empty()) {
-            // Run b2 to generate the first time config. Force rapidjson save/load in this case.
-            Rerun(true, this->GetFullName(), {"--enable-rapidjson-load", "--enable-rapidjson-save"});
+            Rerun(true, this->GetFullName(), {});
         } else {
             // Copy the existing config file.
             std::string config_folder;
@@ -3818,7 +3813,7 @@ class TestPreserveConfigNoRapidJSON : public Test {
         std::string config_path, backup_config_path;
         BackupConfigFile(&j_wanted_config, &config_path, &backup_config_path, this->GetFullName());
 
-        Rerun(false, this->GetFullName(), {GetEnableArg(m_enable_load_rapidjson, "rapidjson-load"), GetEnableArg(m_enable_save_rapidjson, "rapidjson-save")});
+        Rerun(false, this->GetFullName(), {});
 
         nlohmann::json j_got_config;
         TEST_TRUE(LoadJSONFile(&j_got_config, config_path, nullptr, 0));
@@ -3829,12 +3824,6 @@ class TestPreserveConfigNoRapidJSON : public Test {
   protected:
   private:
     std::string m_config_file_name;
-    bool m_enable_load_rapidjson = true;
-    bool m_enable_save_rapidjson = true;
-
-    static const std::string GetEnableArg(bool enable, std::string flag) {
-        return std::string("--") + (enable ? "enable" : "disable") + "-" + flag;
-    }
 };
 
 //////////////////////////////////////////////////////////////////////////
@@ -4053,12 +4042,8 @@ int main(int argc, char *argv[]) {
 
     all_tests.push_back(std::make_unique<TestPreserveConfigJSON>());
 
-    for (bool enable_rapidjson_load : {false, true}) {
-        for (bool enable_rapidjson_save : {false, true}) {
-            for (std::string file_name : {"", "b2.20261123.json"}) {
-                all_tests.push_back(std::make_unique<TestPreserveConfigNoRapidJSON>(file_name, enable_rapidjson_load, enable_rapidjson_save));
-            }
-        }
+    for (std::string file_name : {"", "b2.20261123.json"}) {
+        all_tests.push_back(std::make_unique<TestPreserveConfig>(file_name));
     }
 
     all_tests.push_back(std::make_unique<TestHTTPMissingArgs>());

@@ -42,7 +42,6 @@ add_library(b2_lib STATIC
   keymap.cpp keymap.h
   keys.cpp keys.h keys.inl
   load_save.cpp load_save.h
-  load_save_config_rapidjson.cpp load_save_config_rapidjson.h
   load_save_config_nlohmann_json.cpp load_save_config_nlohmann_json.h
   misc.cpp misc.h misc.inl
   native_ui.cpp native_ui.h native_ui_private.h native_ui_private.cpp native_ui_private.inl
@@ -517,11 +516,7 @@ add_b2_test_literal_category(b2.http.peek)
 add_b2_test_literal_category(b2ui.preserve_config_json)
 
 foreach(CONFIG _ b2.20261123.json)
-  foreach(ENABLE_RAPIDJSON_LOAD false true)
-    foreach(ENABLE_RAPIDJSON_SAVE false true)
-      add_b2_test_literal_category(b2ui.preserve_config_no_rapidjson.${ENABLE_RAPIDJSON_LOAD}.${ENABLE_RAPIDJSON_SAVE}.${CONFIG})
-    endforeach()
-  endforeach()
+  add_b2_test_literal_category(b2ui.preserve_config.${CONFIG})
 endforeach()
 
 add_b2_test_literal_category(b2.http.missing_args)
