@@ -225,7 +225,7 @@ void LoadWindows(const nlohmann::json::object_t &j, Messages *msg) {
 //////////////////////////////////////////////////////////////////////////
 //////////////////////////////////////////////////////////////////////////
 
-nlohmann::json SaveWindows() {
+nlohmann::json::object_t SaveWindows() {
     nlohmann::json j = BeebWindows::defaults;
 
     j[key_filter_bbc] = BeebWindows::defaults.display_filter;
@@ -279,7 +279,7 @@ static void LoadRecentPaths(const std::map<std::string, RecentPathsEntryJSON> &p
     }
 }
 
-static nlohmann::json SaveRecentPaths() {
+static std::map<std::string, RecentPathsEntryJSON> SaveRecentPaths() {
     std::map<std::string, RecentPathsEntryJSON> paths_by_name;
 
     const std::vector<RecentPaths *> *all_paths = GetAllRecentPaths();
@@ -438,8 +438,8 @@ static void LoadKeymaps(const nlohmann::json::array_t &j_keymaps, Messages *msg)
     }
 }
 
-static nlohmann::json SaveKeymaps() {
-    nlohmann::json j_keymaps = nlohmann::json::array();
+static nlohmann::json::array_t SaveKeymaps() {
+    nlohmann::json::array_t j_keymaps;
 
     for (size_t i = 0; i < BeebWindows::GetNumBeebKeymaps(); ++i) {
         const BeebKeymap *keymap = BeebWindows::GetBeebKeymapByIndex(i);
@@ -505,6 +505,8 @@ static nlohmann::json SaveKeymaps() {
 //////////////////////////////////////////////////////////////////////////
 //////////////////////////////////////////////////////////////////////////
 
+// (The data type for this is perhaps a bit much.)
+
 static void LoadShortcuts(const std::map<std::string, std::map<std::string, std::vector<KeymapKeyJSON>>> &keys_by_cmd_by_window, Messages *msg) {
     for (const auto &window_and_keys_by_cmd : keys_by_cmd_by_window) {
         // TODO: bleargh. Should be storing these by name, not display text!
@@ -532,7 +534,7 @@ static void LoadShortcuts(const std::map<std::string, std::map<std::string, std:
     }
 }
 
-static nlohmann::json SaveShortcuts() {
+static std::map<std::string, std::map<std::string, std::vector<KeymapKeyJSON>>> SaveShortcuts() {
     std::map<std::string, std::map<std::string, std::vector<KeymapKeyJSON>>> keys_by_cmd_by_window;
 
     ForEachCommandTable2([&keys_by_cmd_by_window](CommandTable2 *table) -> void {
@@ -570,7 +572,7 @@ static void LoadBeebLink(const BeebLinkJSON &beeblink, Messages *msg) {
     BeebLinkHTTPHandler::SetServerURLs(beeblink.urls);
 }
 
-static nlohmann::json SaveBeebLink() {
+static BeebLinkJSON SaveBeebLink() {
     BeebLinkJSON beeblink;
 
     beeblink.urls = BeebLinkHTTPHandler::GetServerURLs();
@@ -652,8 +654,8 @@ static bool LoadConfigs(const nlohmann::json::array_t &j_configs, Messages *msg)
     return true;
 }
 
-static nlohmann::json SaveConfigs() {
-    nlohmann::json j_configs = nlohmann::json::array();
+static nlohmann::json::array_t SaveConfigs() {
+    nlohmann::json::array_t j_configs;
 
     for (size_t config_idx = 0; config_idx < BeebWindows::GetNumConfigs(); ++config_idx) {
         const BeebConfig *config = BeebWindows::GetConfigByIndex(config_idx);
@@ -702,7 +704,7 @@ static void LoadJoysticks(const JoysticksJSON &joysticks, Messages *msg) {
     SetJoysticksConfig(config);
 }
 
-static nlohmann::json SaveJoysticks() {
+static JoysticksJSON SaveJoysticks() {
     const JoysticksConfig config = GetJoysticksConfig();
 
     JoysticksJSON joysticks;
@@ -861,20 +863,21 @@ bool LoadGlobalConfigNLohmannJSON(const std::string &path, Messages *msg) {
 }
 
 bool SaveGlobalConfigNLohmannJSON(const std::string &path, Messages *msg) {
-    nlohmann::json j;
+    Config config;
 
-    j[key_globals] = g_global_settings;
-    j[key_recent_paths] = SaveRecentPaths();
-    j[key_selector_dialog_persistent_data] = SaveSelectorDialogPersistentData();
-    j[key_new_keymaps] = SaveKeymaps();
-    j[key_shortcuts] = SaveShortcuts();
-    j[key_windows] = SaveWindows();
-    j[key_trace] = SaveTrace();
-    j[key_beeblink] = SaveBeebLink();
-    j[key_new_configs] = SaveConfigs();
-    j[key_joysticks] = SaveJoysticks();
+    config.globals = g_global_settings;
+    config.recent_paths = SaveRecentPaths();
+    config.selector_dialog_persistent_data = SaveSelectorDialogPersistentData();
+    config.new_keymaps = SaveKeymaps();
+    config.shortcuts = SaveShortcuts();
+    config.windows = SaveWindows();
+    config.trace = GetDefaultTraceUISettings();
+    config.beeblink = SaveBeebLink();
+    config.new_configs = SaveConfigs();
+    config.joysticks = SaveJoysticks();
 
-    if (!SaveJSONFile(j, path, msg)) {
+    nlohmann::json j_config = config;
+    if (!SaveJSONFile(j_config, path, msg)) {
         return false;
     }
 

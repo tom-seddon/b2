@@ -19,7 +19,7 @@ bool LoadTrace(TraceUISettings *settings, const nlohmann::json &j, Messages *msg
 nlohmann::json SaveTrace();
 
 void LoadWindows(const nlohmann::json::object_t &j, Messages *msg);
-nlohmann::json SaveWindows();
+nlohmann::json::object_t SaveWindows();
 
 //////////////////////////////////////////////////////////////////////////
 //////////////////////////////////////////////////////////////////////////
