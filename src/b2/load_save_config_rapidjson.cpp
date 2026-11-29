@@ -1227,8 +1227,8 @@ static void SaveJoysticks(JSONWriter<StringStream> *writer) {
 static bool LoadWindows(rapidjson::Value *windows, Messages *msg) {
     nlohmann::json j = LoadNLohmannJSON(*windows);
 
-    bool good = LoadWindows(j, msg);
-    return good;
+    LoadWindows(j, msg);
+    return true;
 }
 
 static void SaveWindows(JSONWriter<StringStream> *writer) {

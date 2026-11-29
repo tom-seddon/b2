@@ -15,13 +15,10 @@ struct TraceUISettings;
 bool LoadConfigPartial(BeebConfig *config, const nlohmann::json &j, Messages *msg);
 nlohmann::json SaveConfigPartial(const BeebConfig &config);
 
-//bool LoadWindowsExtra(const nlohmann::json &j, Messages *msg);
-//nlohmann::json SaveWindowsExtra();
-
 bool LoadTrace(TraceUISettings *settings, const nlohmann::json &j, Messages *msg);
 nlohmann::json SaveTrace();
 
-bool LoadWindows(const nlohmann::json &j, Messages *msg);
+void LoadWindows(const nlohmann::json::object_t &j, Messages *msg);
 nlohmann::json SaveWindows();
 
 //////////////////////////////////////////////////////////////////////////

@@ -19,43 +19,41 @@
 //////////////////////////////////////////////////////////////////////////
 //////////////////////////////////////////////////////////////////////////
 
-static const std::string RECENT_PATHS = "recent_paths";
-//static const std::string PATHS = "paths";
-static const std::string OLD_KEYMAPS = "keymaps";
-static const std::string NEW_KEYMAPS = "new_keymaps";
-//static const std::string KEYS = "keys";
-static const std::string OLD_CONFIGS = "configs";
-static const std::string NEW_CONFIGS = "new_configs";
-//static const std::string OS = "os";
-static const std::string TYPE = "type";
-//static const std::string ROMS = "roms";
-//static const std::string WRITEABLE = "writeable";
-//static const std::string FILE_NAME = "file_name";
-//static const std::string NAME = "name";
-static const std::string DISC_INTERFACE = "disc_interface";
-static const std::string TRACE = "trace";
-static const std::string WINDOWS = "windows";
-//static const std::string KEYSYMS = "keysyms";
-static const std::string KEYCODE = "keycode";
-static const std::string SHORTCUTS = "shortcuts";
-//static const std::string PREFER_SHORTCUTS = "prefer_shortcuts";
-static const std::string GLOBALS = "globals";
-static const std::string BEEBLINK = "beeblink";
-//static const std::string URLS = "urls";
-static const std::string NVRAM = "nvram";
-//static const std::string STANDARD_ROM = "standard_rom";
-static const std::string PARASITE = "parasite";
-static const std::string PARASITE_OS = "parasite_os";
-//static const std::string PARASITE_OS_MASTER_TURBO = "parasite_os_master_turbo";
-//static const std::string PARASITE_OS_EXTERNAL_3MHZ_65C02 = "parasite_os_external_3MHz_65c02";
-static const std::string JOYSTICKS = "joysticks";
-//static const std::string DEVICE_NAMES = "device_names";
-//static const std::string SWAP_JOYSTICKS_WHEN_SHARED = "swap_joysticks_when_shared";
-static const std::string SELECTOR_DIALOG_PERSISTENT_DATA = "selector_dialog_persistent_data";
-//static const std::string SHOW_BBC_KEYBOARD_UI = "show_bbc_keyboard_ui";
-//static const std::string SHOW_MASTER_KEYBOARD_UI = "show_master_keyboard_ui";
-//static const std::string SHOW_COMPACT_KEYBOARD_UI = "show_compact_keyboard_ui";
-//static const std::string SHOW_ELECTRON_KEYBOARD_UI = "show_electron_keyboard_ui";
+#define KEY(NAME) static const std::string key_##NAME = #NAME;
+
+// some bits I named wrongly...
+KEY(filter_bbc);
+KEY(auto_scale);
+KEY(manual_scale);
+
+// some annoying one-offs
+KEY(keymap);
+KEY(window_placement);
+KEY(popup_persistent_data);
+
+//
+KEY(recent_paths);
+//KEY(keymaps);
+//KEY(new_keymaps);
+KEY(type);
+KEY(disc_interface);
+KEY(trace);
+KEY(windows);
+KEY(keycode);
+KEY(shortcuts);
+KEY(globals);
+KEY(beeblink);
+KEY(nvram);
+KEY(parasite);
+KEY(parasite_os);
+KEY(joysticks);
+KEY(selector_dialog_persistent_data);
+
+static const std::string key_old_keymaps = "keymaps";
+static const std::string key_new_keymaps = "new_keymaps";
+
+static const std::string key_old_configs = "configs";
+static const std::string key_new_configs = "new_configs";
 
 //////////////////////////////////////////////////////////////////////////
 //////////////////////////////////////////////////////////////////////////
@@ -183,19 +181,7 @@ nlohmann::json SaveTrace() {
 //////////////////////////////////////////////////////////////////////////
 //////////////////////////////////////////////////////////////////////////
 
-#define KEY(NAME) static const std::string key_##NAME = #NAME;
-
-// some bits I named wrongly...
-KEY(filter_bbc);
-KEY(auto_scale);
-KEY(manual_scale);
-
-// some annoying one-offs
-KEY(keymap);
-KEY(window_placement);
-KEY(popup_persistent_data);
-
-bool LoadWindows(const nlohmann::json &j, Messages *msg) {
+void LoadWindows(const nlohmann::json::object_t &j, Messages *msg) {
     TryGet(&BeebWindows::defaults, j, msg);
 
     TryGet(&BeebWindows::defaults.display_filter, j, key_filter_bbc, msg);
@@ -234,8 +220,6 @@ bool LoadWindows(const nlohmann::json &j, Messages *msg) {
             }
         }
     }
-
-    return true;
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -279,15 +263,7 @@ struct RecentPathsEntryJSON {
 };
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(RecentPathsEntryJSON, paths);
 
-static bool LoadRecentPaths(const nlohmann::json &j_recent_paths, Messages *msg) {
-    std::map<std::string, RecentPathsEntryJSON> paths_by_name;
-
-    std::string exc_what;
-    if (!LoadJSON(&paths_by_name, j_recent_paths, &exc_what)) {
-        msg->e.f("%s: %s\n", exc_what.c_str(), RECENT_PATHS.c_str());
-        return false;
-    }
-
+static void LoadRecentPaths(const std::map<std::string, RecentPathsEntryJSON> &paths_by_name) {
     const std::vector<RecentPaths *> *all_paths = GetAllRecentPaths();
 
     for (auto &name_and_paths : paths_by_name) {
@@ -301,8 +277,6 @@ static bool LoadRecentPaths(const nlohmann::json &j_recent_paths, Messages *msg)
 
         found_paths->SetPaths(std::move(name_and_paths.second.paths));
     }
-
-    return true;
 }
 
 static nlohmann::json SaveRecentPaths() {
@@ -363,9 +337,9 @@ static void to_json(nlohmann::json &j, const KeymapKeyJSON &k) {
             uint32_t sdl_keycode = keycode & ~PCKeyModifier_All;
             const char *keycode_name = SDL_GetKeyName((SDL_Keycode)sdl_keycode);
             if (strlen(keycode_name) == 0) {
-                j[KEYCODE] = (int64_t)sdl_keycode;
+                j[key_keycode] = (int64_t)sdl_keycode;
             } else {
-                j[KEYCODE] = keycode_name;
+                j[key_keycode] = keycode_name;
             }
 
             return;
@@ -382,7 +356,7 @@ static void from_json(const nlohmann::json &j, KeymapKeyJSON &k) {
     } else if (j.is_number()) {
         k.scancode = (SDL_Scancode)j.get<uint32_t>();
     } else if (j.is_object()) {
-        if (const nlohmann::json *j_keycode = GetValue(j, KEYCODE)) {
+        if (const nlohmann::json *j_keycode = GetValue(j, key_keycode)) {
             if (j_keycode->is_string()) {
                 const std::string *keycode_name = j_keycode->get_ptr<const std::string *>();
                 uint32_t keycode = (uint32_t)SDL_GetKeyFromName(keycode_name->c_str());
@@ -410,12 +384,7 @@ static void from_json(const nlohmann::json &j, KeymapKeyJSON &k) {
     }
 }
 
-static bool LoadKeymaps(const nlohmann::json &j_keymaps, const std::string &keymaps_name, Messages *msg) {
-    if (!j_keymaps.is_array()) {
-        msg->e.f("not an array: %s\n", keymaps_name.c_str());
-        return false;
-    }
-
+static void LoadKeymaps(const nlohmann::json::array_t &j_keymaps, Messages *msg) {
     std::string exc_what;
 
     for (size_t keymap_idx = 0; keymap_idx < j_keymaps.size(); ++keymap_idx) {
@@ -423,7 +392,7 @@ static bool LoadKeymaps(const nlohmann::json &j_keymaps, const std::string &keym
 
         KeymapJSON keymap_partial;
         if (!LoadJSON(&keymap_partial, j_keymap, &exc_what)) {
-            msg->e.f("%s: %s[%zu]\n", exc_what.c_str(), keymaps_name.c_str(), keymap_idx);
+            msg->e.f("%s: %s[%zu]\n", exc_what.c_str(), key_new_keymaps.c_str(), keymap_idx);
             continue;
         }
 
@@ -467,8 +436,6 @@ static bool LoadKeymaps(const nlohmann::json &j_keymaps, const std::string &keym
 
         BeebWindows::AddBeebKeymap(std::move(keymap));
     }
-
-    return true;
 }
 
 static nlohmann::json SaveKeymaps() {
@@ -538,15 +505,7 @@ static nlohmann::json SaveKeymaps() {
 //////////////////////////////////////////////////////////////////////////
 //////////////////////////////////////////////////////////////////////////
 
-static bool LoadShortcuts(const nlohmann::json &j_shortcuts, Messages *msg) {
-    std::map<std::string, std::map<std::string, std::vector<KeymapKeyJSON>>> keys_by_cmd_by_window;
-
-    std::string exc_what;
-    if (!LoadJSON(&keys_by_cmd_by_window, j_shortcuts, &exc_what)) {
-        msg->e.f("%s: %s\n", exc_what.c_str(), SHORTCUTS.c_str());
-        return false;
-    }
-
+static void LoadShortcuts(const std::map<std::string, std::map<std::string, std::vector<KeymapKeyJSON>>> &keys_by_cmd_by_window, Messages *msg) {
     for (const auto &window_and_keys_by_cmd : keys_by_cmd_by_window) {
         // TODO: bleargh. Should be storing these by name, not display text!
         CommandTable2 *table2 = FindCommandTable2ByDisplayText(window_and_keys_by_cmd.first);
@@ -571,8 +530,6 @@ static bool LoadShortcuts(const nlohmann::json &j_shortcuts, Messages *msg) {
             }
         }
     }
-
-    return true;
 }
 
 static nlohmann::json SaveShortcuts() {
@@ -609,19 +566,8 @@ struct BeebLinkJSON {
 };
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(BeebLinkJSON, urls);
 
-static bool LoadBeebLink(const nlohmann::json &j_beeblink, Messages *msg) {
-    std::vector<std::string> urls;
-
-    BeebLinkJSON beeblink;
-
-    std::string exc_what;
-    if (!LoadJSON(&beeblink, j_beeblink, &exc_what)) {
-        msg->e.f("%s: %s\n", exc_what.c_str(), BEEBLINK.c_str());
-        return false;
-    }
-
+static void LoadBeebLink(const BeebLinkJSON &beeblink, Messages *msg) {
     BeebLinkHTTPHandler::SetServerURLs(beeblink.urls);
-    return true;
 }
 
 static nlohmann::json SaveBeebLink() {
@@ -635,18 +581,13 @@ static nlohmann::json SaveBeebLink() {
 //////////////////////////////////////////////////////////////////////////
 //////////////////////////////////////////////////////////////////////////
 
-static bool LoadConfigs(const nlohmann::json &j_configs, const std::string &configs_path, Messages *msg) {
+static bool LoadConfigs(const nlohmann::json::array_t &j_configs, Messages *msg) {
     std::string exc_what;
-
-    if (!j_configs.is_array()) {
-        msg->e.f("not an array: %s\n", configs_path.c_str());
-        return false;
-    }
 
     for (size_t config_idx = 0; config_idx < j_configs.size(); ++config_idx) {
         const nlohmann::json &j_config = j_configs[config_idx];
 
-        std::string json_path = strprintf("%s[%zu]", configs_path.c_str(), config_idx);
+        std::string json_path = strprintf("%s[%zu]", key_new_configs.c_str(), config_idx);
 
         if (!j_config.is_object()) {
             msg->e.f("not an object: %s\n", json_path.c_str());
@@ -664,13 +605,13 @@ static bool LoadConfigs(const nlohmann::json &j_configs, const std::string &conf
             continue;
         }
 
-        if (!GetEnumValue(&config.type_id, j_config, TYPE)) {
+        if (!GetEnumValue(&config.type_id, j_config, key_type)) {
             // Assume this is actually a valid config, just not supported by
             // this version of b2. Note its JSON contents but do no more.
             config.SetJSONData(j_config);
         } else {
             std::string disc_interface_name;
-            if (GetValue(&disc_interface_name, j_config, DISC_INTERFACE)) {
+            if (GetValue(&disc_interface_name, j_config, key_disc_interface)) {
                 config.disc_interface = FindDiscInterfaceByConfigName(disc_interface_name.c_str());
                 if (!config.disc_interface) {
                     msg->w.f("unknown disc interface: %s\n", disc_interface_name.c_str());
@@ -678,7 +619,7 @@ static bool LoadConfigs(const nlohmann::json &j_configs, const std::string &conf
             }
 
             bool parasite;
-            if (GetValue(&parasite, j_config, PARASITE)) {
+            if (GetValue(&parasite, j_config, key_parasite)) {
                 if (parasite) {
                     config.parasite_type = BBCMicroParasiteType_MasterTurbo;
                 } else {
@@ -686,10 +627,10 @@ static bool LoadConfigs(const nlohmann::json &j_configs, const std::string &conf
                 }
             }
 
-            if (const nlohmann::json *j_parasite_os = GetValue(j_config, PARASITE_OS)) {
+            if (const nlohmann::json *j_parasite_os = GetValue(j_config, key_parasite_os)) {
                 BeebConfig::ROM parasite_os;
                 if (!LoadJSON(&parasite_os, *j_parasite_os, &exc_what)) {
-                    msg->w.f("%s: %s.%s\n", exc_what.c_str(), json_path.c_str(), PARASITE_OS.c_str());
+                    msg->w.f("%s: %s.%s\n", exc_what.c_str(), json_path.c_str(), key_parasite_os.c_str());
                     continue;
                 }
 
@@ -698,7 +639,7 @@ static bool LoadConfigs(const nlohmann::json &j_configs, const std::string &conf
             }
 
             std::string nvram_hex;
-            if (GetValue(&nvram_hex, j_config, NVRAM)) {
+            if (GetValue(&nvram_hex, j_config, key_nvram)) {
                 if (!GetDataFromHexString(&config.nvram, nvram_hex)) {
                     config.nvram.clear();
                 }
@@ -722,16 +663,16 @@ static nlohmann::json SaveConfigs() {
         } else {
             nlohmann::json j_config = *config;
 
-            j_config[TYPE] = config->type_id;
+            j_config[key_type] = config->type_id;
 
             if (config->disc_interface) {
-                j_config[DISC_INTERFACE] = config->disc_interface->config_name;
+                j_config[key_disc_interface] = config->disc_interface->config_name;
             } else {
-                j_config[DISC_INTERFACE] = nullptr;
+                j_config[key_disc_interface] = nullptr;
             }
 
             if (!config->nvram.empty()) {
-                j_config[NVRAM] = GetHexStringFromData(config->nvram);
+                j_config[key_nvram] = GetHexStringFromData(config->nvram);
             }
 
             j_configs.push_back(std::move(j_config));
@@ -750,15 +691,7 @@ struct JoysticksJSON {
 };
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(JoysticksJSON, device_names, swap_joysticks_when_shared);
 
-static bool LoadJoysticks(const nlohmann::json &j_joysticks, Messages *msg) {
-    JoysticksJSON joysticks;
-
-    std::string exc_what;
-    if (!LoadJSON(&joysticks, j_joysticks, &exc_what)) {
-        msg->e.f("%s: %s\n", exc_what.c_str(), JOYSTICKS.c_str());
-        return false;
-    }
-
+static void LoadJoysticks(const JoysticksJSON &joysticks, Messages *msg) {
     JoysticksConfig config;
     for (uint8_t i = 0; i < joysticks.device_names.size() && i < NUM_BEEB_JOYSTICKS; ++i) {
         config.device_names[i] = joysticks.device_names[i];
@@ -767,8 +700,6 @@ static bool LoadJoysticks(const nlohmann::json &j_joysticks, Messages *msg) {
     config.swap_joysticks_when_shared = joysticks.swap_joysticks_when_shared;
 
     SetJoysticksConfig(config);
-
-    return true;
 }
 
 static nlohmann::json SaveJoysticks() {
@@ -801,11 +732,9 @@ static void LoadNVRAM2(const nlohmann::json &j_nvram, std::vector<uint8_t> *nvra
     }
 }
 
-static bool LoadNVRAM(const nlohmann::json &j_nvram, std::vector<uint8_t> *master_nvram, std::vector<uint8_t> *compact_nvram, Messages *msg) {
+static void LoadNVRAM(const nlohmann::json &j_nvram, std::vector<uint8_t> *master_nvram, std::vector<uint8_t> *compact_nvram, Messages *msg) {
     LoadNVRAM2(j_nvram, master_nvram, msg, "Master");
     LoadNVRAM2(j_nvram, compact_nvram, msg, "MasterCompact");
-
-    return true;
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -825,115 +754,69 @@ static bool LoadTrace(const nlohmann::json &j_trace, Messages *msg) {
 //////////////////////////////////////////////////////////////////////////
 //////////////////////////////////////////////////////////////////////////
 
+struct Config {
+    GlobalSettings globals;
+    std::map<std::string, RecentPathsEntryJSON> recent_paths;
+    nlohmann::json selector_dialog_persistent_data;
+    nlohmann::json::array_t new_keymaps;
+    std::map<std::string, std::map<std::string, std::vector<KeymapKeyJSON>>> shortcuts;
+    nlohmann::json::object_t windows;
+    TraceUISettings trace;
+    BeebLinkJSON beeblink;
+    nlohmann::json::array_t new_configs;
+    JoysticksJSON joysticks;
+};
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Config,
+                                                globals,
+                                                recent_paths,
+                                                selector_dialog_persistent_data,
+                                                new_keymaps,
+                                                shortcuts,
+                                                windows,
+                                                trace,
+                                                beeblink,
+                                                new_configs,
+                                                joysticks);
+
 bool LoadGlobalConfigNLohmannJSON(const std::string &path, Messages *msg) {
     // Special-case handling to accommodate old-style config files.
     std::vector<uint8_t> master_nvram, compact_nvram;
 
-    nlohmann::json j_doc;
-    if (LoadJSONFile2(&j_doc, path, msg, LoadFlag_MightNotExist)) {
-        if (const nlohmann::json *j_globals = GetValue(j_doc, GLOBALS)) {
-            LOGF(LOADSAVE, "Loading globals.\n");
+    nlohmann::json j_config;
+    if (LoadJSONFile2(&j_config, path, msg, LoadFlag_MightNotExist)) {
 
-            LoadJSON(&g_global_settings, *j_globals, nullptr);
-        }
+        std::string exc_what;
+        Config config;
+        if (LoadJSON(&config, j_config, &exc_what)) {
+            g_global_settings = config.globals;
 
-        if (const nlohmann::json *j_recent_paths = GetValue(j_doc, RECENT_PATHS)) {
-            LOGF(LOADSAVE, "Loading recent paths.\n");
+            LoadRecentPaths(config.recent_paths);
 
-            if (!LoadRecentPaths(*j_recent_paths, msg)) {
-                return false;
-            }
-        }
+            LoadSelectorDialogPersistentData(config.selector_dialog_persistent_data, nullptr);
 
-        if (const nlohmann::json *j_selector_dialog_persistent_data = GetValue(j_doc, SELECTOR_DIALOG_PERSISTENT_DATA)) {
-            LOGF(LOADSAVE, "Loading selector dialog persistent data.\n");
+            LoadKeymaps(config.new_keymaps, msg);
 
-            // Currently, don't fail. It's not important enough.
-            LoadSelectorDialogPersistentData(*j_selector_dialog_persistent_data, nullptr);
-        }
+            LoadShortcuts(config.shortcuts, msg);
 
-        if (const nlohmann::json *j_old_keymaps = GetValue(j_doc, OLD_KEYMAPS)) {
-            LOGF(LOADSAVE, "Loading keymaps.\n");
+            LoadWindows(config.windows, msg);
 
-            AddDefaultBeebKeymaps();
-
-            if (!LoadKeymaps(*j_old_keymaps, OLD_KEYMAPS, msg)) {
-                return false;
-            }
-        } else if (const nlohmann::json *j_new_keymaps = GetValue(j_doc, NEW_KEYMAPS)) {
-            LOGF(LOADSAVE, "Loading keymaps.\n");
-
-            // custom keymaps
-            if (!LoadKeymaps(*j_new_keymaps, NEW_KEYMAPS, msg)) {
-                return false;
-            }
-        }
-
-        // need at least 1 keymap for loading the default keymap.
-        EnsureDefaultBeebKeymapsAvailable();
-
-        if (const nlohmann::json *j_shortcuts = GetValue(j_doc, SHORTCUTS)) {
-            LOGF(LOADSAVE, "Loading keyboard shortcuts.\n");
-
-            if (!LoadShortcuts(*j_shortcuts, msg)) {
-                return false;
-            }
-        }
-
-        if (const nlohmann::json *j_windows = GetValue(j_doc, WINDOWS)) {
-            if (!LoadWindows(*j_windows, msg)) {
-                return false;
-            }
-        }
-
-        if (const nlohmann::json *j_old_configs = GetValue(j_doc, OLD_CONFIGS)) {
-            LOGF(LOADSAVE, "Loading configs.\n");
-
-            AddDefaultBeebConfigs(true);
-
-            if (!LoadConfigs(*j_old_configs, OLD_CONFIGS, msg)) {
-                return false;
-            }
-        } else if (const nlohmann::json *j_new_configs = GetValue(j_doc, NEW_CONFIGS)) {
-            LOGF(LOADSAVE, "Loading configs.\n");
-
-            if (!LoadConfigs(*j_new_configs, NEW_CONFIGS, msg)) {
-                return false;
-            }
+            LoadConfigs(config.new_configs, msg);
 
             AddDefaultBeebConfigs(false);
-        }
 
-        if (const nlohmann::json *j_trace = GetValue(j_doc, TRACE)) {
-            LOGF(LOADSAVE, "Loading trace.\n");
+            SetDefaultTraceUISettings(config.trace);
 
-            if (!LoadTrace(*j_trace, msg)) {
-                return false;
+            LoadBeebLink(config.beeblink, msg);
+
+            if (const nlohmann::json *j_nvram = GetValue(j_config, key_nvram)) {
+                LOGF(LOADSAVE, "Loading old NVRAM.\n");
+
+                LoadNVRAM(*j_nvram, &master_nvram, &compact_nvram, msg);
             }
-        }
 
-        if (const nlohmann::json *j_beeblink = GetValue(j_doc, BEEBLINK)) {
-            LOGF(LOADSAVE, "Loading BeebLink.\n");
-
-            if (!LoadBeebLink(*j_beeblink, msg)) {
-                return false;
-            }
-        }
-
-        if (const nlohmann::json *j_nvram = GetValue(j_doc, NVRAM)) {
-            LOGF(LOADSAVE, "Loading old NVRAM.\n");
-
-            if (!LoadNVRAM(*j_nvram, &master_nvram, &compact_nvram, msg)) {
-                return false;
-            }
-        }
-
-        if (const nlohmann::json *j_joysticks = GetValue(j_doc, JOYSTICKS)) {
-            LOGF(LOADSAVE, "Loading joysticks.\n");
-
-            if (!LoadJoysticks(*j_joysticks, msg)) {
-                return false;
-            }
+            LoadJoysticks(config.joysticks, msg);
+        } else {
+            msg->w.f("%s: %s\n", exc_what.c_str(), path.c_str());
         }
     }
 
@@ -980,16 +863,16 @@ bool LoadGlobalConfigNLohmannJSON(const std::string &path, Messages *msg) {
 bool SaveGlobalConfigNLohmannJSON(const std::string &path, Messages *msg) {
     nlohmann::json j;
 
-    j[GLOBALS] = g_global_settings;
-    j[RECENT_PATHS] = SaveRecentPaths();
-    j[SELECTOR_DIALOG_PERSISTENT_DATA] = SaveSelectorDialogPersistentData();
-    j[NEW_KEYMAPS] = SaveKeymaps();
-    j[SHORTCUTS] = SaveShortcuts();
-    j[WINDOWS] = SaveWindows();
-    j[TRACE] = SaveTrace();
-    j[BEEBLINK] = SaveBeebLink();
-    j[NEW_CONFIGS] = SaveConfigs();
-    j[JOYSTICKS] = SaveJoysticks();
+    j[key_globals] = g_global_settings;
+    j[key_recent_paths] = SaveRecentPaths();
+    j[key_selector_dialog_persistent_data] = SaveSelectorDialogPersistentData();
+    j[key_new_keymaps] = SaveKeymaps();
+    j[key_shortcuts] = SaveShortcuts();
+    j[key_windows] = SaveWindows();
+    j[key_trace] = SaveTrace();
+    j[key_beeblink] = SaveBeebLink();
+    j[key_new_configs] = SaveConfigs();
+    j[key_joysticks] = SaveJoysticks();
 
     if (!SaveJSONFile(j, path, msg)) {
         return false;
