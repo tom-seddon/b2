@@ -73,6 +73,10 @@ bool GetDataFromHexString(std::vector<uint8_t> *data, const std::string &str);
 //////////////////////////////////////////////////////////////////////////
 //////////////////////////////////////////////////////////////////////////
 
+void AddDefaultBeebKeymaps();
+void AddDefaultBeebConfigs(bool force);
+void EnsureDefaultBeebKeymapsAvailable();
+
 // bool LoadGlobalConfig(std::vector<char> *data,
 //                       Messages *messages);
 

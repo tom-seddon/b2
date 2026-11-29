@@ -12,7 +12,10 @@
 #endif
 #include <shared/file_io.h>
 #include "load_save_config_rapidjson.h"
+#include "load_save_config_nlohmann_json.h"
 #include "native_ui.h"
+#include "BeebWindows.h"
+#include "b2.h"
 
 #ifdef __GNUC__
 #pragma GCC diagnostic push
@@ -466,8 +469,52 @@ bool GetDataFromHexString(std::vector<uint8_t> *data, const std::string &str) {
 //////////////////////////////////////////////////////////////////////////
 //////////////////////////////////////////////////////////////////////////
 
+void AddDefaultBeebKeymaps() {
+    for (size_t i = 0; i < GetNumDefaultBeebKeymaps(); ++i) {
+        BeebWindows::AddBeebKeymap(*GetDefaultBeebKeymapByIndex(i));
+    }
+}
+
+void AddDefaultBeebConfigs(bool force) {
+    const uint32_t old_features_seen = g_global_settings.feature_flags;
+    uint32_t new_features_seen = old_features_seen;
+
+    for (size_t i = 0; i < GetNumDefaultBeebConfigs(); ++i) {
+        const BeebConfig *config = GetDefaultBeebConfigByIndex(i);
+        if (force || config->feature_flags != 0) {
+            if (force || (old_features_seen & config->feature_flags) == 0) {
+                BeebWindows::AddConfig(*config);
+                new_features_seen |= config->feature_flags;
+            }
+        }
+    }
+
+    g_global_settings.feature_flags = new_features_seen;
+}
+
+void EnsureDefaultBeebKeymapsAvailable() {
+    if (BeebWindows::GetNumBeebKeymaps() == 0) {
+        AddDefaultBeebKeymaps();
+    }
+}
+
+//////////////////////////////////////////////////////////////////////////
+//////////////////////////////////////////////////////////////////////////
+
 bool LoadGlobalConfig(bool use_rapidjson, Messages *messages) {
-    bool good = LoadGlobalConfigRapidJSON(use_rapidjson, messages);
+    std::string fname = GetConfigFileName();
+    if (fname.empty()) {
+        messages->e.f("failed to load config file\n");
+        messages->i.f("(couldn't get file name)\n");
+        return false;
+    }
+
+    bool good;
+    if (use_rapidjson) {
+        good = LoadGlobalConfigRapidJSON(fname, messages);
+    } else {
+        good = LoadGlobalConfigNLohmannJSON(fname, messages);
+    }
     return good;
 }
 
@@ -475,6 +522,26 @@ bool LoadGlobalConfig(bool use_rapidjson, Messages *messages) {
 //////////////////////////////////////////////////////////////////////////
 
 bool SaveGlobalConfig(bool use_rapidjson, Messages *messages) {
-    bool good = SaveGlobalConfigRapidJSON(use_rapidjson, messages);
+    std::string fname = GetConfigFileName();
+    if (fname.empty()) {
+        messages->e.f("failed to save config file: %s\n", fname.c_str());
+        messages->i.f("(couldn't get file name)\n");
+        return false;
+    }
+
+    if (!PathCreateFolder(PathGetFolder(fname))) {
+        int e = errno;
+
+        messages->e.f("failed to save config file: %s\n", fname.c_str());
+        messages->i.f("(failed to create folder: %s)\n", strerror(e));
+        return false;
+    }
+
+    bool good;
+    if (use_rapidjson) {
+        good = SaveGlobalConfigRapidJSON(fname, messages);
+    } else {
+        good = SaveGlobalConfigNLohmannJSON(fname, messages);
+    }
     return good;
 }
