@@ -509,12 +509,8 @@ bool LoadGlobalConfig(bool use_rapidjson, Messages *messages) {
         return false;
     }
 
-    bool good;
-    if (use_rapidjson) {
-        good = LoadGlobalConfigRapidJSON(fname, messages);
-    } else {
-        good = LoadGlobalConfigNLohmannJSON(fname, messages);
-    }
+    (void)use_rapidjson;
+    bool good = LoadGlobalConfigNLohmannJSON(fname, messages);
     return good;
 }
 
@@ -537,11 +533,7 @@ bool SaveGlobalConfig(bool use_rapidjson, Messages *messages) {
         return false;
     }
 
-    bool good;
-    if (use_rapidjson) {
-        good = SaveGlobalConfigRapidJSON(fname, messages);
-    } else {
-        good = SaveGlobalConfigNLohmannJSON(fname, messages);
-    }
+    (void)use_rapidjson;
+    bool good = SaveGlobalConfigNLohmannJSON(fname, messages);
     return good;
 }
