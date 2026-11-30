@@ -32,24 +32,11 @@ KEY(window_placement);
 KEY(popup_persistent_data);
 
 //
-KEY(recent_paths);
-//KEY(keymaps);
-//KEY(new_keymaps);
 KEY(type);
 KEY(disc_interface);
-KEY(trace);
-KEY(windows);
 KEY(keycode);
-KEY(shortcuts);
-KEY(globals);
-KEY(beeblink);
 KEY(nvram);
-KEY(parasite);
 KEY(parasite_os);
-KEY(joysticks);
-KEY(selector_dialog_persistent_data);
-KEY(new_keymaps);
-KEY(new_configs);
 
 //////////////////////////////////////////////////////////////////////////
 //////////////////////////////////////////////////////////////////////////
@@ -352,7 +339,7 @@ static void LoadKeymaps(const nlohmann::json::array_t &j_keymaps, Messages *msg)
 
         KeymapJSON keymap_partial;
         if (!LoadJSON(&keymap_partial, j_keymap, &exc_what)) {
-            msg->e.f("%s: %s[%zu]\n", exc_what.c_str(), key_new_keymaps.c_str(), keymap_idx);
+            msg->e.f("%s: new_keymaps[%zu]\n", exc_what.c_str(), keymap_idx);
             continue;
         }
 
@@ -549,7 +536,7 @@ static bool LoadConfigs(const nlohmann::json::array_t &j_configs, Messages *msg)
     for (size_t config_idx = 0; config_idx < j_configs.size(); ++config_idx) {
         const nlohmann::json &j_config = j_configs[config_idx];
 
-        std::string json_path = strprintf("%s[%zu]", key_new_configs.c_str(), config_idx);
+        std::string json_path = strprintf("new_configs[%zu]", config_idx);
 
         if (!j_config.is_object()) {
             msg->e.f("not an object: %s\n", json_path.c_str());
@@ -581,7 +568,7 @@ static bool LoadConfigs(const nlohmann::json::array_t &j_configs, Messages *msg)
             }
 
             bool parasite;
-            if (GetValue(&parasite, j_config, key_parasite)) {
+            if (GetValue(&parasite, j_config, "parasite")) {
                 if (parasite) {
                     config.parasite_type = BBCMicroParasiteType_MasterTurbo;
                 } else {
