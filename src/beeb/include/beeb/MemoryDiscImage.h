@@ -54,13 +54,17 @@ class MemoryDiscImage : public DiscImage {
     bool GetDiscSectorSize(size_t *size, uint8_t side, uint8_t track, uint8_t sector, bool double_density) const override;
     bool IsWriteProtected() const override;
 
+    void SetWriteProtected(bool write_protected);
+
   protected:
   private:
     struct Data;
 
-    Data *m_data;
+    Data *m_data = nullptr;
     std::string m_name;
     std::string m_load_method;
+
+    bool m_is_write_protected = false;
 
     MemoryDiscImage();
     MemoryDiscImage(std::string path, std::string load_method, const void *data, size_t data_size, const DiscGeometry &geometry);
