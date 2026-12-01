@@ -617,11 +617,15 @@ static std::vector<uint8_t> GetNVRAMContents(const TestBBCType &type) {
 
 class TestBBCMicro : public BBCMicro {
   public:
+    struct BRK {
+        M6502Word pc{};
+        ROMSEL romsel{0xff};
+    };
+
     std::string oswrch_output;
     std::string spool_output;
     std::string spool_output_name;
-    bool ever_hit_brk = false;
-    uint16_t brk_pc = 0;
+    std::vector<BRK> brks;
     bool unscaled_teletext = false;
 
 #if BBCMICRO_DEBUGGER
@@ -1122,7 +1126,12 @@ uint32_t TestBBCMicro::Update1() {
 
         if (M6502_IsAboutToExecute(cpu)) {
             if (cpu->dbus == 0x00) {
-                this->ever_hit_brk = true;
+                BRK brk;
+
+                brk.pc = cpu->pc;
+                brk.romsel = this->TestReadROMSEL();
+
+                this->brks.push_back(brk);
             }
 
             const uint8_t *ram = this->GetRAM();
@@ -1790,9 +1799,9 @@ class BasicTest : public Test {
         bbc.SaveTestTrace(m_name);
 
         if (should_hit_brk) {
-            TEST_TRUE(bbc.ever_hit_brk);
+            TEST_EQ_UU(bbc.brks.size(), 1);
         } else {
-            TEST_FALSE(bbc.ever_hit_brk);
+            TEST_EQ_UU(bbc.brks.size(), 0);
         }
     }
 
@@ -2577,10 +2586,11 @@ class PrinterTest : public Test {
 
 class DiskAccessTest : public Test {
   public:
-    DiskAccessTest(std::string name, TestBBCType type, FSType fs_type, int master_acccon_io_flags = -1, uint8_t display_mode = DEFAULT_DISPLAY_MODE)
+    DiskAccessTest(std::string name, TestBBCType type, FSType fs_type, bool is_write_protected, int master_acccon_io_flags, uint8_t display_mode = DEFAULT_DISPLAY_MODE)
         : m_name(std::move(name))
         , m_type(std::move(type))
         , m_fs_type(fs_type)
+        , m_is_write_protected(is_write_protected)
         , m_master_acccon_io_flags(master_acccon_io_flags)
         , m_display_mode(display_mode) {
         if (m_master_acccon_io_flags >= 0) {
@@ -2622,30 +2632,35 @@ class DiskAccessTest : public Test {
             this->Start(bbc, random_data[0].size());
 
             bbc->SetBytes(ADDRESS, random_data[0]);
+            bbc->brks.clear();
             bbc->Paste(strprintf("*SAVE TEST %04X+%04zX\r", ADDRESS.w, random_data[0].size()));
             bbc->RunUntilOSWORD0(10.0);
 
-            if (m_fs_type == FSType_DFS) {
-                bbc->SetBytes(ADDRESS, random_data[1]);
-                bbc->Paste(strprintf("*SAVE :2.TEST2 %04X+%04zX\r", ADDRESS.w, random_data[1].size()));
-                bbc->RunUntilOSWORD0(10.0);
+            if (m_is_write_protected) {
+                TEST_EQ_UU(bbc->brks.size(), 1u);
+            } else {
+                if (m_fs_type == FSType_DFS) {
+                    bbc->SetBytes(ADDRESS, random_data[1]);
+                    bbc->Paste(strprintf("*SAVE :2.TEST2 %04X+%04zX\r", ADDRESS.w, random_data[1].size()));
+                    bbc->RunUntilOSWORD0(10.0);
+                }
+
+                if (m_fs_type == FSType_ADFS) {
+                    bbc->Paste("*DISMOUNT\r");
+                    bbc->RunUntilOSWORD0(10.0);
+                }
+
+                if (m_verbose) {
+                    PrintCapturedOutput(bbc, "successful save");
+                }
+
+                //disc_image->SaveToFile("C:\\temp\\agh.dsd", nullptr);
+
+                this->TestLoad("TEST", random_data[0]);
+                if (m_fs_type == FSType_DFS) {
+                    this->TestLoad(":2.TEST2", random_data[1]);
+                }
             }
-
-            if (m_fs_type == FSType_ADFS) {
-                bbc->Paste("*DISMOUNT\r");
-                bbc->RunUntilOSWORD0(10.0);
-            }
-
-            if (m_verbose) {
-                PrintCapturedOutput(bbc, "successful save");
-            }
-        }
-
-        //disc_image->SaveToFile("C:\\temp\\agh.dsd", nullptr);
-
-        this->TestLoad("TEST", random_data[0]);
-        if (m_fs_type == FSType_DFS) {
-            this->TestLoad(":2.TEST2", random_data[1]);
         }
     }
 
@@ -2657,6 +2672,7 @@ class DiskAccessTest : public Test {
     int m_master_acccon_io_flags = -1;
     uint8_t m_display_mode = DEFAULT_DISPLAY_MODE;
     bool m_verbose = true;
+    bool m_is_write_protected = false;
 
     virtual void InitDiskImage() = 0;
 
@@ -2797,8 +2813,19 @@ class DiskAccessTest : public Test {
 
 class FloppyDiskAccessTest : public DiskAccessTest {
   public:
-    FloppyDiskAccessTest(std::string name, TestBBCType type, FSType fs_type, std::string blank_disk_image_name, int master_acccon_io_flags = -1, uint8_t display_mode = DEFAULT_DISPLAY_MODE)
-        : DiskAccessTest(std::move(name), std::move(type), fs_type, master_acccon_io_flags, display_mode)
+    FloppyDiskAccessTest(const std::string &name,
+                         TestBBCType type,
+                         FSType fs_type,
+                         std::string blank_disk_image_name,
+                         bool is_write_protected,
+                         int master_acccon_io_flags = -1,
+                         uint8_t display_mode = DEFAULT_DISPLAY_MODE)
+        : DiskAccessTest(name + "." + (is_write_protected ? "ro" : "rw"),
+                         std::move(type),
+                         fs_type,
+                         is_write_protected,
+                         master_acccon_io_flags,
+                         display_mode)
         , m_blank_disk_image_name(std::move(blank_disk_image_name)) {
     }
 
@@ -2809,6 +2836,7 @@ class FloppyDiskAccessTest : public DiskAccessTest {
         std::string path = PathJoined(b2_SOURCE_DIR, "etc/discs", m_blank_disk_image_name);
 
         m_disk_image = LoadDiskImage(path);
+        m_disk_image->SetWriteProtected(m_is_write_protected);
     }
 
     std::shared_ptr<DiscImage> GetFloppyDiskImage() const override {
@@ -2826,7 +2854,7 @@ class FloppyDiskAccessTest : public DiskAccessTest {
 class MMFSDiskAccessTest : public DiskAccessTest {
   public:
     MMFSDiskAccessTest(std::string name, TestBBCType type, int master_acccon_io_flags = -1)
-        : DiskAccessTest(std::move(name), std::move(type), FSType_MMFS, master_acccon_io_flags) {
+        : DiskAccessTest(std::move(name), std::move(type), FSType_MMFS, false, master_acccon_io_flags) {
 
         TEST_FALSE(m_type.mmfs);
         m_type.mmfs = true;
@@ -2871,7 +2899,7 @@ class MMFSDiskAccessTest : public DiskAccessTest {
 class HardDiskAccessTest : public DiskAccessTest {
   public:
     HardDiskAccessTest(std::string name, TestBBCType type, int master_acccon_io_flags, uint8_t display_mode = DEFAULT_DISPLAY_MODE)
-        : DiskAccessTest(std::move(name), std::move(type), FSType_ADFS, master_acccon_io_flags, display_mode) {
+        : DiskAccessTest(std::move(name), std::move(type), FSType_ADFS, false, master_acccon_io_flags, display_mode) {
         m_type.scsi = true;
     }
 
@@ -3917,37 +3945,122 @@ int main(int argc, char *argv[]) {
     all_tests.push_back(std::make_unique<PrinterTest>("printer.mosI510c", GetMasterCompactMOSI510CType()));
     all_tests.push_back(std::make_unique<PrinterTest>("printer.electron", GetElectronWithPlus1Type()));
 
-    all_tests.push_back(std::make_unique<FloppyDiskAccessTest>("disk.floppy.b.sd.acorndfs", GetBBCBDiskType(&DISC_INTERFACE_ACORN_1770), FSType_DFS, "80.dsd"));
-    all_tests.push_back(std::make_unique<FloppyDiskAccessTest>("disk.floppy.b.sd.watford.ddb2", GetBBCBDiskType(&DISC_INTERFACE_WATFORD_DDB2), FSType_DFS, "80.dsd"));
-    all_tests.push_back(std::make_unique<FloppyDiskAccessTest>("disk.floppy.b.sd.watford.ddb3", GetBBCBDiskType(&DISC_INTERFACE_WATFORD_DDB3), FSType_DFS, "80.dsd"));
-    all_tests.push_back(std::make_unique<FloppyDiskAccessTest>("disk.floppy.b.sd.opus", GetBBCBDiskType(&DISC_INTERFACE_OPUS), FSType_DFS, "80.dsd"));
-    all_tests.push_back(std::make_unique<FloppyDiskAccessTest>("disk.floppy.b.sd.challenger", GetBBCBDiskType(&DISC_INTERFACE_CHALLENGER_512K), FSType_DFS, "80.dsd"));
+    for (int is_write_protected_ = 0; is_write_protected_ < 2; ++is_write_protected_) {
+        bool is_write_protected = !!is_write_protected_;
 
-    all_tests.push_back(std::make_unique<FloppyDiskAccessTest>("disk.floppy.b.dd.watford.ddb2", GetBBCBDiskType(&DISC_INTERFACE_WATFORD_DDB2), FSType_DFS, "blank_wddfs_disc.31files.ddd"));
-    all_tests.push_back(std::make_unique<FloppyDiskAccessTest>("disk.floppy.b.dd.watford.ddb3", GetBBCBDiskType(&DISC_INTERFACE_WATFORD_DDB3), FSType_DFS, "blank_wddfs_disc.31files.ddd"));
-    all_tests.push_back(std::make_unique<FloppyDiskAccessTest>("disk.floppy.b.dd.opus", GetBBCBDiskType(&DISC_INTERFACE_OPUS), FSType_DFS, "blank_ddos_disc.ddd"));
-    all_tests.push_back(std::make_unique<FloppyDiskAccessTest>("disk.floppy.b.dd.challenger", GetBBCBDiskType(&DISC_INTERFACE_CHALLENGER_512K), FSType_DFS, "blank_ddos_disc.ddd"));
+        all_tests.push_back(std::make_unique<FloppyDiskAccessTest>("disk.floppy.b.sd.acorndfs",
+                                                                   GetBBCBDiskType(&DISC_INTERFACE_ACORN_1770),
+                                                                   FSType_DFS,
+                                                                   "80.dsd",
+                                                                   is_write_protected));
+        all_tests.push_back(std::make_unique<FloppyDiskAccessTest>("disk.floppy.b.sd.watford.ddb2",
+                                                                   GetBBCBDiskType(&DISC_INTERFACE_WATFORD_DDB2),
+                                                                   FSType_DFS,
+                                                                   "80.dsd",
+                                                                   is_write_protected));
+        all_tests.push_back(std::make_unique<FloppyDiskAccessTest>("disk.floppy.b.sd.watford.ddb3",
+                                                                   GetBBCBDiskType(&DISC_INTERFACE_WATFORD_DDB3),
+                                                                   FSType_DFS,
+                                                                   "80.dsd",
+                                                                   is_write_protected));
+        all_tests.push_back(std::make_unique<FloppyDiskAccessTest>("disk.floppy.b.sd.opus",
+                                                                   GetBBCBDiskType(&DISC_INTERFACE_OPUS),
+                                                                   FSType_DFS,
+                                                                   "80.dsd",
+                                                                   is_write_protected));
+        all_tests.push_back(std::make_unique<FloppyDiskAccessTest>("disk.floppy.b.sd.challenger",
+                                                                   GetBBCBDiskType(&DISC_INTERFACE_CHALLENGER_512K),
+                                                                   FSType_DFS,
+                                                                   "80.dsd",
+                                                                   is_write_protected));
 
-    all_tests.push_back(std::make_unique<FloppyDiskAccessTest>("disk.floppy.bplus", GetBPlusType(), FSType_DFS, "80.dsd"));
+        all_tests.push_back(std::make_unique<FloppyDiskAccessTest>("disk.floppy.b.dd.watford.ddb2",
+                                                                   GetBBCBDiskType(&DISC_INTERFACE_WATFORD_DDB2),
+                                                                   FSType_DFS,
+                                                                   "blank_wddfs_disc.31files.ddd",
+                                                                   is_write_protected));
+        all_tests.push_back(std::make_unique<FloppyDiskAccessTest>("disk.floppy.b.dd.watford.ddb3",
+                                                                   GetBBCBDiskType(&DISC_INTERFACE_WATFORD_DDB3),
+                                                                   FSType_DFS,
+                                                                   "blank_wddfs_disc.31files.ddd",
+                                                                   is_write_protected));
+        all_tests.push_back(std::make_unique<FloppyDiskAccessTest>("disk.floppy.b.dd.opus",
+                                                                   GetBBCBDiskType(&DISC_INTERFACE_OPUS),
+                                                                   FSType_DFS,
+                                                                   "blank_ddos_disc.ddd",
+                                                                   is_write_protected));
+        all_tests.push_back(std::make_unique<FloppyDiskAccessTest>("disk.floppy.b.dd.challenger",
+                                                                   GetBBCBDiskType(&DISC_INTERFACE_CHALLENGER_512K),
+                                                                   FSType_DFS,
+                                                                   "blank_ddos_disc.ddd",
+                                                                   is_write_protected));
 
-    for (uint8_t display_mode : INTERESTING_ELECTRON_DISPLAY_MODES) {
-        all_tests.push_back(std::make_unique<FloppyDiskAccessTest>(strprintf("disk.floppy.electron.adfs.%u", display_mode),
-                                                                   GetElectronWithPlus1AndPlus3Type(),
-                                                                   FSType_ADFS,
-                                                                   "adl.adl",
-                                                                   -1,
-                                                                   display_mode));
-    }
+        all_tests.push_back(std::make_unique<FloppyDiskAccessTest>("disk.floppy.bplus",
+                                                                   GetBPlusType(),
+                                                                   FSType_DFS,
+                                                                   "80.dsd",
+                                                                   is_write_protected));
 
-    for (int io_flags = 0; io_flags < 4; ++io_flags) {
-        all_tests.push_back(std::make_unique<FloppyDiskAccessTest>(strprintf("disk.floppy.master.%d.mos320.dfs", io_flags), GetMasterMOS320Type(), FSType_DFS, "80.dsd", io_flags));
-        all_tests.push_back(std::make_unique<FloppyDiskAccessTest>(strprintf("disk.floppy.master.%d.mos320.adfs", io_flags), GetMasterMOS320Type(), FSType_ADFS, "adl.adl", io_flags));
-        all_tests.push_back(std::make_unique<FloppyDiskAccessTest>(strprintf("disk.floppy.master.%d.mos350.dfs", io_flags), GetMasterMOS350Type(), FSType_DFS, "80.dsd", io_flags));
-        all_tests.push_back(std::make_unique<FloppyDiskAccessTest>(strprintf("disk.floppy.master.%d.mos350.adfs", io_flags), GetMasterMOS350Type(), FSType_ADFS, "adl.adl", io_flags));
-        all_tests.push_back(std::make_unique<FloppyDiskAccessTest>(strprintf("disk.floppy.compact.%d.mos500.adfs", io_flags), GetMasterCompactMOS500Type(), FSType_ADFS, "adl.adl", io_flags));
-        all_tests.push_back(std::make_unique<FloppyDiskAccessTest>(strprintf("disk.floppy.compact.%d.mos510.adfs", io_flags), GetMasterCompactMOS510Type(), FSType_ADFS, "adl.adl", io_flags));
-        all_tests.push_back(std::make_unique<FloppyDiskAccessTest>(strprintf("disk.floppy.compact.%d.mosI510C.adfs", io_flags), GetMasterCompactMOSI510CType(), FSType_ADFS, "adl.adl", io_flags));
-        all_tests.push_back(std::make_unique<FloppyDiskAccessTest>(strprintf("disk.floppy.compact.%d.mos511i.adfs", io_flags), GetMasterCompactMOS511iType(), FSType_ADFS, "adl.adl", io_flags));
+        for (uint8_t display_mode : INTERESTING_ELECTRON_DISPLAY_MODES) {
+            all_tests.push_back(std::make_unique<FloppyDiskAccessTest>(strprintf("disk.floppy.electron.adfs.%u", display_mode),
+                                                                       GetElectronWithPlus1AndPlus3Type(),
+                                                                       FSType_ADFS,
+                                                                       "adl.adl",
+                                                                       is_write_protected,
+                                                                       -1,
+                                                                       display_mode));
+        }
+
+        for (int io_flags = 0; io_flags < 4; ++io_flags) {
+            all_tests.push_back(std::make_unique<FloppyDiskAccessTest>(strprintf("disk.floppy.master.%d.mos320.dfs", io_flags),
+                                                                       GetMasterMOS320Type(),
+                                                                       FSType_DFS,
+                                                                       "80.dsd",
+                                                                       is_write_protected,
+                                                                       io_flags));
+            all_tests.push_back(std::make_unique<FloppyDiskAccessTest>(strprintf("disk.floppy.master.%d.mos320.adfs", io_flags),
+                                                                       GetMasterMOS320Type(),
+                                                                       FSType_ADFS,
+                                                                       "adl.adl",
+                                                                       is_write_protected,
+                                                                       io_flags));
+            all_tests.push_back(std::make_unique<FloppyDiskAccessTest>(strprintf("disk.floppy.master.%d.mos350.dfs", io_flags),
+                                                                       GetMasterMOS350Type(),
+                                                                       FSType_DFS,
+                                                                       "80.dsd",
+                                                                       is_write_protected,
+                                                                       io_flags));
+            all_tests.push_back(std::make_unique<FloppyDiskAccessTest>(strprintf("disk.floppy.master.%d.mos350.adfs", io_flags),
+                                                                       GetMasterMOS350Type(),
+                                                                       FSType_ADFS,
+                                                                       "adl.adl",
+                                                                       is_write_protected,
+                                                                       io_flags));
+            all_tests.push_back(std::make_unique<FloppyDiskAccessTest>(strprintf("disk.floppy.compact.%d.mos500.adfs", io_flags),
+                                                                       GetMasterCompactMOS500Type(),
+                                                                       FSType_ADFS,
+                                                                       "adl.adl",
+                                                                       is_write_protected,
+                                                                       io_flags));
+            all_tests.push_back(std::make_unique<FloppyDiskAccessTest>(strprintf("disk.floppy.compact.%d.mos510.adfs", io_flags),
+                                                                       GetMasterCompactMOS510Type(),
+                                                                       FSType_ADFS,
+                                                                       "adl.adl",
+                                                                       is_write_protected,
+                                                                       io_flags));
+            all_tests.push_back(std::make_unique<FloppyDiskAccessTest>(strprintf("disk.floppy.compact.%d.mosI510C.adfs", io_flags),
+                                                                       GetMasterCompactMOSI510CType(),
+                                                                       FSType_ADFS,
+                                                                       "adl.adl",
+                                                                       is_write_protected,
+                                                                       io_flags));
+            all_tests.push_back(std::make_unique<FloppyDiskAccessTest>(strprintf("disk.floppy.compact.%d.mos511i.adfs", io_flags),
+                                                                       GetMasterCompactMOS511iType(),
+                                                                       FSType_ADFS,
+                                                                       "adl.adl",
+                                                                       is_write_protected,
+                                                                       io_flags));
+        }
     }
 
     // SCSI doesn't apply when IFJ.
@@ -4058,6 +4171,7 @@ int main(int argc, char *argv[]) {
     // all tests must be added by this point!
     //
 
+    // Ensure every test name is unique.
     std::set<std::string> names;
     for (const std::unique_ptr<Test> &test : all_tests) {
         names.insert(test->GetFullName());

@@ -122,15 +122,21 @@ endforeach()
 
 add_test_beeb_wildcard_category(printer)
 
-add_test_beeb_literal_category(disk.floppy.b.sd.acorndfs)
+function(add_test_beeb_disk_floppy_category category)
+  foreach(R rw ro)
+    add_test_beeb_literal_category(${category}.${R})
+  endforeach()
+endfunction()
+
+add_test_beeb_disk_floppy_category(disk.floppy.b.sd.acorndfs)
 
 foreach(DENSITY sd dd)
   foreach(TYPE watford.ddb2 watford.ddb3 opus challenger)
-    add_test_beeb_literal_category(disk.floppy.b.${DENSITY}.${TYPE})
+    add_test_beeb_disk_floppy_category(disk.floppy.b.${DENSITY}.${TYPE})
   endforeach()
 endforeach()
 
-add_test_beeb_literal_category(disk.floppy.bplus)
+add_test_beeb_disk_floppy_category(disk.floppy.bplus)
 
 add_test_beeb_literal_category(disk.mmfs.b)
 add_test_beeb_literal_category(disk.mmfs.bplus)
@@ -140,20 +146,20 @@ foreach(ACCCON RANGE 3)
   foreach(MOS mos320 mos350)
     add_test_beeb_literal_category(disk.mmfs.master.${ACCCON}.${MOS})
     foreach(TYPE dfs adfs)
-      add_test_beeb_literal_category(disk.floppy.master.${ACCCON}.${MOS}.${TYPE})
+      add_test_beeb_disk_floppy_category(disk.floppy.master.${ACCCON}.${MOS}.${TYPE})
     endforeach()
   endforeach()
 
   foreach(MOS mos500 mos510 mosI510C mos511i)
     add_test_beeb_literal_category(disk.mmfs.compact.${ACCCON}.${MOS})
-    add_test_beeb_literal_category(disk.floppy.compact.${ACCCON}.${MOS}.adfs)
+    add_test_beeb_disk_floppy_category(disk.floppy.compact.${ACCCON}.${MOS}.adfs)
   endforeach()
 endforeach()
 
 add_test_beeb_wildcard_category(disk.hard.master)
 
 foreach(MODE 0 3 6)
-  add_test_beeb_literal_category(disk.floppy.electron.adfs.${MODE})
+  add_test_beeb_disk_floppy_category(disk.floppy.electron.adfs.${MODE})
   add_test_beeb_literal_category(disk.hard.electron.${MODE})
 endforeach()
 
