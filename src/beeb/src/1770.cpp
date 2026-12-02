@@ -947,12 +947,30 @@ WD1770::Pins WD1770::Update() {
         break;
 
     case WD1770State_FinishCommand:
+        // Another Watford DDFS thing: delay a bit before actually finishing the
+        // command, to ensure disk write protect is detected.
+        //
+        // See https://stardot.org.uk/forums/viewtopic.php?p=317698#p317698
+        //
+        // The write command mustn't fail immediately. The DDFS does two spin
+        // loops on the RAM copy of the FDC status register: one immediately
+        // after issuing the command (which shouldn't fail, at least not in the
+        // write-protect case - presumably this is there to handle something
+        // though?), then one shortly after that to detect command completion.
+        //
+        // A 32 microsec delay seems to be enough to ensure the write protect
+        // error ends up detected by the second loop.
+        TRACE_STATE(this, "WD1770State_FinishCommand: ");
+        this->Wait(32, WD1770State_FinishCommand2);
+        break;
+
+    case WD1770State_FinishCommand2:
         {
             ASSERT(m_status.bits.busy);
             m_status.bits.busy = 0;
             this->SetINTRQ(1);
 
-            TRACE_STATE(this, "WD1770State_FinishCommand: ");
+            TRACE_STATE(this, "WD1770State_FinishCommand2: ");
 
             this->SetState(WD1770State_BeginIdle);
         }
