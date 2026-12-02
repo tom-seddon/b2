@@ -2669,10 +2669,10 @@ class DiskAccessTest : public Test {
     std::string m_name;
     TestBBCType m_type;
     const FSType m_fs_type;
+    bool m_is_write_protected = false;
     int m_master_acccon_io_flags = -1;
     uint8_t m_display_mode = DEFAULT_DISPLAY_MODE;
     bool m_verbose = true;
-    bool m_is_write_protected = false;
 
     virtual void InitDiskImage() = 0;
 
