@@ -2993,13 +2993,20 @@ class NVRAMDebugWindow : public DebugUI {
         ImGui::Separator();
 
         if (nvram_size_bytes >= 50) {
+            ImGui::Separator();
             ImGui::Text("Econet station number: %s%02X\n", g_hex, nvram[0]);
+            ImGui::Separator();
             ImGui::Text("File server station number: %s%02X\n", g_hex, nvram[1]);
+            ImGui::Separator();
             ImGui::Text("File server network number: %s%02X\n", g_hex, nvram[2]);
+            ImGui::Separator();
             ImGui::Text("Printer server station number: %s%02X\n", g_hex, nvram[3]);
+            ImGui::Separator();
             ImGui::Text("Printer server station number: %s%02X\n", g_hex, nvram[4]);
+            ImGui::Separator();
             ImGui::Text("Default ROMs: Filing system: %d\n", nvram[5] & 15);
             ImGui::Text("              Language: %d\n", nvram[5] >> 4);
+            ImGui::Separator();
             {
                 char roms_str[17] = "0123456789ABCDEF";
 
@@ -3012,12 +3019,16 @@ class NVRAMDebugWindow : public DebugUI {
 
                 ImGui::Text("Inserted ROMs: %s", roms_str);
             }
+            ImGui::Separator();
             ImGui::Text("EDIT ROM byte: %s%02X (%d)\n", g_hex, nvram[8], nvram[8]);
+            ImGui::Separator();
             ImGui::Text("Telecommunication applications byte: %s%02X (%d)\n", g_hex, nvram[9], nvram[9]);
+            ImGui::Separator();
             ImGui::Text("Default MODE: %d\n", nvram[10] & 7);
             ImGui::Text("Default Shadow RAM: %s\n", BOOL_STR(nvram[10] & 8));
             ImGui::Text("Default Interlace: %s\n", BOOL_STR((nvram[10] & 16) == 0));
             ImGui::Text("Default *TV: %d\n", (nvram[10] >> 5 & 3) - (nvram[10] >> 5 & 4));
+            ImGui::Separator();
             ImGui::Text("Default FDRIVE: %d\n", nvram[11] & 7);
             ImGui::Text("Default Shift lock: %s\n", BOOL_STR(nvram[11] & 8));
             ImGui::Text("Default No lock: %s\n", BOOL_STR(nvram[11] & 16));
@@ -3025,22 +3036,30 @@ class NVRAMDebugWindow : public DebugUI {
             ImGui::Text("Default ADFS load dir: %s\n", BOOL_STR((nvram[11] & 64) == 0));
             // nvram[11] contrary to what NAUG says...
             ImGui::Text("Default drive: %s\n", nvram[11] & 128 ? "floppy drive" : "hard drive");
+            ImGui::Separator();
             ImGui::Text("Keyboard auto-repeat delay: %d\n", nvram[12]);
+            ImGui::Separator();
             ImGui::Text("Keyboard auto-repeat rate: %d\n", nvram[13]);
+            ImGui::Separator();
             ImGui::Text("Printer ignore char: %d (0x%02X)\n", nvram[14], nvram[14]);
+            ImGui::Separator();
             ImGui::Text("Tube on: %s\n", BOOL_STR(nvram[15] & 1));
             ImGui::Text("Use printer ignore char: %s\n", BOOL_STR((nvram[15] & 2) == 0));
             ImGui::Text("Serial baud rate index: %d\n", nvram[15] >> 2 & 7);
             ImGui::Text("Printer type: %d\n", nvram[15] >> 5 & 7);
             // 16 bit 0 unused
+            ImGui::Separator();
             ImGui::Text("Default beep volume: %s\n", nvram[16] & 2 ? "loud" : "quiet");
             ImGui::Text("Default Tube: %s\n", nvram[16] & 4 ? "external" : "internal");
             ImGui::Text("Default scrolling: %s\n", nvram[16] & 8 ? "protected" : "enabled");
             ImGui::Text("Default boot mode: %s\n", nvram[16] & 16 ? "auto boot" : "no boot");
             ImGui::Text("Default serial data format: %d\n", nvram[16] >> 5 & 7);
+            ImGui::Separator();
             ImGui::Text("Unused byte 17: %u (%s%02X)", nvram[17], g_hex, nvram[17]);
+            ImGui::Separator();
             ImGui::Text("Compact joystick mode: %s", nvram[18] & 0x20 ? "Switched" : "Proportional");
             ImGui::Text("Compact STICK value: %d", nvram[18] & 0xf);
+            ImGui::Separator();
             ImGui::Text("Compact country code: %u (%s%02X)", nvram[19], g_hex, nvram[19]);
         }
     }
