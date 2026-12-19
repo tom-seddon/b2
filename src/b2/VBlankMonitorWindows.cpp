@@ -13,6 +13,7 @@
 #include "b2.h"
 #include "misc.h"
 #include <shared/strings.h>
+#include "profiler.h"
 
 //////////////////////////////////////////////////////////////////////////
 //////////////////////////////////////////////////////////////////////////
@@ -289,7 +290,12 @@ class VBlankMonitorWindows : public VBlankMonitor {
 
             first_update = false;
 
-            display->vbm->m_handler->ThreadVBlank(display->id, display->data);
+            PROFILE_MARKER(PROFILER_COLOUR_OLIVE_DRAB, "VSync Display %u", display->id);
+
+            {
+                PROFILE_SCOPE(PROFILER_COLOUR_OLIVE_DRAB, "ThreadVBlank Display %u", display->id);
+                display->vbm->m_handler->ThreadVBlank(display->id, display->data);
+            }
         }
 
         return 0;

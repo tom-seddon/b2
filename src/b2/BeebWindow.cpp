@@ -3368,13 +3368,9 @@ void BeebWindow::UpdateTVTextureThread(UpdateTVTextureThreadState *state) {
         if (state->update) {
             lock.unlock();
 
-            {
-                PROFILE_SCOPE(PROFILER_COLOUR_CHOCOLATE, "ConsumeTVTexture");
-
-                state->update_num_units_consumed = ConsumeTVTexture(state->update_video_output,
-                                                                    state->update_tv,
-                                                                    state->update_inhibit);
-            }
+            state->update_num_units_consumed = ConsumeTVTexture(state->update_video_output,
+                                                                state->update_tv,
+                                                                state->update_inhibit);
 
             {
                 PROFILE_SCOPE(PROFILER_COLOUR_CORAL, "CopyTexturePixels");
@@ -3400,6 +3396,8 @@ void BeebWindow::UpdateTVTextureThread(UpdateTVTextureThreadState *state) {
 //////////////////////////////////////////////////////////////////////////
 
 size_t BeebWindow::ConsumeTVTexture(OutputDataBuffer<VideoDataUnit> *video_output, TVOutput *tv, bool inhibit_update) {
+    PROFILE_SCOPE(PROFILER_COLOUR_CHOCOLATE, "ConsumeTVTexture");
+
     //OutputDataBuffer<VideoDataUnit> *video_output=m_beeb_thread->GetVideoOutput();
 
     //uint64_t num_units=(uint64_t)(GetSecondsFromTicks(vblank_record->num_ticks)*1e6)*2;
@@ -3840,6 +3838,7 @@ bool BeebWindow::HandleVBlank(uint64_t ticks) {
         this->EndUpdateTVTexture(threaded_update, vblank_record, dest_pixels, dest_pitch);
 
         if (dest_pixels) {
+            PROFILE_SCOPE(PROFILER_COLOUR_CHOCOLATE, "SDL_UnlockTexture");
             SDL_UnlockTexture(sdl_tv_texture);
         }
 
