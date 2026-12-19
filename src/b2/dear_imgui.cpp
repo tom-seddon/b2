@@ -273,7 +273,7 @@ static float HandleGetWindowDpiScaleOSX(ImGuiViewport *vp) {
 //////////////////////////////////////////////////////////////////////////
 //////////////////////////////////////////////////////////////////////////
 
-bool ImGuiStuff::Init(ImGuiConfigFlags extra_config_flags) {
+bool ImGuiStuff::Init(ImGuiConfigFlags extra_config_flags, const AppHandler *app_handler) {
     int rc;
     (void)rc;
 
@@ -424,8 +424,10 @@ bool ImGuiStuff::Init(ImGuiConfigFlags extra_config_flags) {
     m_default_style = ImGui::GetStyle();
 
 #ifdef IMGUI_ENABLE_TEST_ENGINE
-    m_test_engine = ImGuiTestEngine_CreateContext();
-    ImGuiTestEngine_Start(m_test_engine, ImGui::GetCurrentContext());
+    if (app_handler->IsDearImGuiTestEngineEnabled()) {
+        m_test_engine = ImGuiTestEngine_CreateContext();
+        ImGuiTestEngine_Start(m_test_engine, ImGui::GetCurrentContext());
+    }
 #endif
 
     return true;

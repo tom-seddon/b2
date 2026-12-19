@@ -4172,7 +4172,7 @@ bool BeebWindow::InitInternal() {
     bool imgui_enable_test_engine = false;
 #endif
     m_imgui_stuff = new ImGuiStuff(m_window, m_renderer, imgui_enable_test_engine, imgui_fixed_display_size);
-    if (!m_imgui_stuff->Init(ImGuiConfigFlags_DockingEnable)) {
+    if (!m_imgui_stuff->Init(ImGuiConfigFlags_DockingEnable, m_init_arguments.app_handler)) {
         m_msg.e.f("failed to initialise ImGui\n");
         return false;
     }

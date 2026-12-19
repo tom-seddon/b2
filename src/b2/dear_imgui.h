@@ -99,7 +99,7 @@ class ImGuiStuff {
     ImGuiStuff(ImGuiStuff &&) = delete;
     ImGuiStuff &operator=(ImGuiStuff &&) = delete;
 
-    bool Init(ImGuiConfigFlags extra_config_flags);
+    bool Init(ImGuiConfigFlags extra_config_flags, const AppHandler *app_handler);
 
     void NewFrame();
 
