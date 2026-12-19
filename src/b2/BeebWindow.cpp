@@ -4307,11 +4307,12 @@ bool BeebWindow::InitInternal() {
         m_msg.i.f("Renderer: none (running headless)\n");
     }
 
-    m_msg.i.f("Sound: %s, %dHz %d-channel (%d byte buffer)\n",
+    m_msg.i.f("Sound: %s, %dHz %d-channel (buffer size: %d bytes; %d samples)\n",
               SDL_GetCurrentAudioDriver(),
               m_init_arguments.sound_spec.freq,
               m_init_arguments.sound_spec.channels,
-              m_init_arguments.sound_spec.size);
+              m_init_arguments.sound_spec.size,
+              m_init_arguments.sound_spec.samples);
 
     MUTEX_SET_NAME(m_update_tv_texture_state.mutex, "UpdateTVTextureMutex");
     m_update_tv_texture_thread = std::thread([this]() {
