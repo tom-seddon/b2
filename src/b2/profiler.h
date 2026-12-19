@@ -27,6 +27,7 @@ union ProfilerColour {
     } rgba;
     uint32_t value;
 };
+CHECK_SIZEOF(ProfilerColour, 4);
 
 #define PROFILER_COLOUR(R, G, B) {{(B), (G), (R), 0xff}}
 
