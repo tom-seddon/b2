@@ -22,8 +22,17 @@ static void DoTimerDefImGui(const TimerDef *def) {
         uint64_t total_num_ticks = def->GetTotalNumTicks();
         uint64_t num_samples = def->GetNumSamples();
         double total_num_seconds = GetSecondsFromTicks(total_num_ticks);
+        ImGui::Text("%" PRIu64 " samples", num_samples);
         ImGui::Text("%.3f sec (%.3f " MICROSECONDS_UTF8 ") tot", total_num_seconds, total_num_seconds * 1000.);
-        ImGui::Text("%.3f " MICROSECONDS_UTF8 " mean", GetSecondsFromTicks((uint64_t)((double)total_num_ticks / num_samples)) * 1.e6);
+
+        double mean;
+        if (num_samples > 0) {
+            mean = GetSecondsFromTicks((uint64_t)((double)total_num_ticks / num_samples)) * 1.e6;
+        } else {
+            mean = 0.;
+        }
+
+        ImGui::Text("%.3f " MICROSECONDS_UTF8 " mean", mean);
 
         if (const TimerDef *parent = def->GetParent()) {
             ImGui::Text("%.3f%% of parent", (double)total_num_ticks / parent->GetTotalNumTicks() * 100.);

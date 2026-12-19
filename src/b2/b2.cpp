@@ -54,6 +54,7 @@
 #include <http/http.h>
 #include <shared/metrics.h>
 #include <shared/file_io.h>
+#include "profiler.h"
 
 #include <shared/enum_decl.h>
 #include "b2_private.inl"
@@ -462,6 +463,19 @@ void FreeWindowsConsole() {
 //////////////////////////////////////////////////////////////////////////
 //////////////////////////////////////////////////////////////////////////
 
+static void PushMainThreadEvent(SDL_Event *event) {
+    ASSERT(event->user.type >= g_first_event_type && event->user.type < g_first_event_type + SDLEventType_Count);
+    ASSERT(!event->user.data2);
+    static_assert(sizeof event->user.data2 >= sizeof GetCurrentTickCount());
+
+    event->user.data2 = (void *)GetCurrentTickCount();
+
+    SDL_PushEvent(event); //PushMainThreadEvent
+}
+
+//////////////////////////////////////////////////////////////////////////
+//////////////////////////////////////////////////////////////////////////
+
 class b2VBlankHandler : public VBlankMonitor::Handler {
   public:
     struct VBlank {
@@ -568,7 +582,8 @@ void b2VBlankHandler::ThreadVBlank(uint32_t display_id, void *data) {
             event.user.type = g_first_event_type + SDLEventType_VBlank;
             event.user.code = (Sint32)display_id;
 
-            SDL_PushEvent(&event);
+            PROFILE_SCOPE(PROFILER_COLOUR_OLIVE_DRAB, "SDL_PushEvent");
+            PushMainThreadEvent(&event);
 
             display->message_pending = true;
             display->messages_sent_counter->Increment();
@@ -629,7 +644,7 @@ static void Push1HzMainThreadTimer(void) {
     SDL_Event event = {};
     event.user.type = g_first_event_type + SDLEventType_1HzMainThreadTimer;
 
-    SDL_PushEvent(&event);
+    PushMainThreadEvent(&event);
 }
 
 static Uint32 Handle1HzMainThreadTimer(Uint32 interval, void *param) {
@@ -653,7 +668,7 @@ void PushMainThreadMessage(std::unique_ptr<MainThreadMessage> message) {
     // it in the queue, meaning that the object could leak.
     event.user.data1 = message.release();
 
-    SDL_PushEvent(&event);
+    PushMainThreadEvent(&event);
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -705,7 +720,7 @@ void PushQuitMessage(int exit_code) {
     event.user.type = g_first_event_type + SDLEventType_Quit;
     event.user.code = exit_code;
 
-    SDL_PushEvent(&event);
+    PushMainThreadEvent(&event);
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -1999,6 +2014,13 @@ static int main2(AppHandler *app_handler, const std::shared_ptr<MessageList> &in
 
         app_handler->MessageLoopWillStart();
 
+        std::shared_ptr<MetricSet> event_metric_set = MetricSet::Create("event latency");
+
+        TimerDef *event_latency_timer_defs[SDLEventType_Count];
+        for (uint32_t i = 0; i < SDLEventType_Count; ++i) {
+            event_latency_timer_defs[i] = MetricSet::CreateTimerDef(event_metric_set, GetSDLEventTypeEnumName(i));
+        }
+
         while (BeebWindows::GetNumWindows() > 0) {
             SDL_Event event;
 
@@ -2149,7 +2171,12 @@ static int main2(AppHandler *app_handler, const std::shared_ptr<MessageList> &in
             default:
                 {
                     if (event.type >= g_first_event_type && event.type < g_first_event_type + SDLEventType_Count) {
-                        switch ((SDLEventType)(event.type - g_first_event_type)) {
+                        SDLEventType event_type = (SDLEventType)(event.type - g_first_event_type);
+
+                        uint64_t latency_ticks = GetCurrentTickCount() - (uint64_t)event.user.data2;
+                        event_latency_timer_defs[event_type]->AddTicks(latency_ticks);
+
+                        switch (event_type) {
                         case SDLEventType_VBlank:
                             {
                                 rmt_ScopedCPUSample(SDLEventType_VBlank, 0);

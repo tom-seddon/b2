@@ -1308,6 +1308,7 @@ class BeebThread {
     struct SentMessage {
         std::shared_ptr<Message> message;
         Message::CompletionFun completion_fun;
+        uint64_t send_ticks = GetCurrentTickCount();
     };
 
     const uint64_t m_uid = 0;
@@ -1419,7 +1420,9 @@ class BeebThread {
     std::shared_ptr<MessageList> m_message_list;
     std::shared_ptr<MetricSet> m_metric_set;
 
-    Counter *m_mq_polls_counter = nullptr, *m_mq_waits_counter = nullptr;
+    Counter *m_mq_polls_counter = nullptr;
+    Counter *m_mq_waits_counter = nullptr;
+    TimerDef *m_message_latency_timer_def = nullptr;
 
 #if BBCMICRO_DEBUGGER
     // Controlled by m_mutex.

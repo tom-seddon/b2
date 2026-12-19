@@ -2,7 +2,7 @@
 //////////////////////////////////////////////////////////////////////////
 
 #define ENAME SDLEventType
-EBEGIN()
+EBEGIN_DERIVED(uint32_t)
 
 // code - display ID
 EPN(VBlank)

@@ -2234,6 +2234,7 @@ BeebThread::BeebThread(std::shared_ptr<MessageList> message_list,
 
     m_mq_polls_counter = MetricSet::CreateCounter(m_metric_set, "MQ polls");
     m_mq_waits_counter = MetricSet::CreateCounter(m_metric_set, "MQ waits");
+    m_message_latency_timer_def = MetricSet::CreateTimerDef(m_metric_set, "MQ msg latency");
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -3623,7 +3624,9 @@ void BeebThread::ThreadMain(void) {
         {
             LockGuard<Mutex> lock(m_mutex);
 
-            for (auto &&m : messages) {
+            for (SentMessage &m : messages) {
+                m_message_latency_timer_def->AddTicks(GetCurrentTickCount() - m.send_ticks);
+
                 bool prepared = m.message->ThreadPrepare(&m.message, &m.completion_fun, &ts);
                 if (!prepared) {
                     Message::CallCompletionFunFailure(std::move(m.completion_fun), BeebThreadCompletionFunResult_PrepareFailed, nullptr);
