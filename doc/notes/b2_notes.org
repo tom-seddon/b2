@@ -11919,4 +11919,23 @@ VideoNuLAModeFlag: size=32 signed=false serializable=false
 4 us hsync
 8 us back porch
 
+* =unique_ptr<BeebThread::Message>=
+
+Since shared_ptr is mildly expensive, unique_ptr would be nice
+instead. Mostly a rote job. Change shared_ptr to unique_ptr in:
+
+- =BeebThread::Send=
+- =BeebThread::SentMessage=
+- =BeebThread::TimelineEvent=
+- =BeebThread::TimelineBeebStateEvent=
+
+Then follow through until done.
+
+Only issue: when generating a video, the video job is given its own
+new time line, with additional shared_ptr references to the original
+events. (Since timeline events are immutable.) So that's a pain.
+
+Too much work, given that it's not a massive problem, and a full
+timeline revamp will have to cover this (somehow...) anyway.
+
 * eof.
