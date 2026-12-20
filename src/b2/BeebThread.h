@@ -1163,11 +1163,6 @@ class BeebThread {
     void Send(std::shared_ptr<Message> message);
     void Send(std::shared_ptr<Message> message, Message::CompletionFun completion_fun);
 
-    template <class SeqIt>
-    void Send(SeqIt begin, SeqIt end) {
-        m_mq.ProducerPush(begin, end);
-    }
-
     void SendTimingMessage(uint64_t max_sound_units);
 
     bool AreNonTimingMessagesPending() const;
