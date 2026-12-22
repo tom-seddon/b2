@@ -89,9 +89,20 @@ EEND()
 //////////////////////////////////////////////////////////////////////////
 //////////////////////////////////////////////////////////////////////////
 
+#define STRUCT_NAME StructTest2
+STRUCT_BEGIN()
+STRUCT_FIELD(value, uint64_t)
+STRUCT_END()
+#undef STRUCT_NAME
+
 #define STRUCT_NAME StructTest1
 STRUCT_BEGIN()
 STRUCT_FIELD(name, std::string)
+STRUCT_FIELD(flags, uint64_t)
+STRUCT_FIELD(map, std::map<std::string, std::string>);
+STRUCT_FIELD(rom, StandardROM)
+STRUCT_FIELD(test2, StructTest2)
+STRUCT_FIELD(test2_ptr, StructTest2 *)
 STRUCT_END()
 #undef STRUCT_NAME
 

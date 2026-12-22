@@ -574,6 +574,28 @@ static void TestMayDeserializeNumbers() {
 //////////////////////////////////////////////////////////////////////////
 //////////////////////////////////////////////////////////////////////////
 
+static void TestStructs() {
+    const Struct *s = GetStruct((StructTest1 *)nullptr);
+
+    printf("%s\n", s->name);
+    for (const StructField *f = s->first_field; f; f = f->next) {
+        printf("    %s: %s\n", f->name, f->type_name);
+        printf("        offset: %zu; size: %zu\n", f->offset, f->size);
+        printf("        type_info type name: %s\n", f->type.name());
+
+        if (f->struct_type) {
+            printf("        struct type: %s\n", f->struct_type->name);
+        }
+
+        if (f->enum_type) {
+            printf("        enum type: %s\n", f->enum_type->name);
+        }
+    }
+}
+
+//////////////////////////////////////////////////////////////////////////
+//////////////////////////////////////////////////////////////////////////
+
 int main(int argc, char *argv[]) {
     (void)argc, (void)argv;
 
@@ -679,6 +701,8 @@ int main(int argc, char *argv[]) {
     TestStdOptional();
 
     TestMayDeserializeNumbers();
+
+    TestStructs();
 
     return 0;
 }
