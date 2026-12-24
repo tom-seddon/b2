@@ -140,37 +140,37 @@ static std::map<InstrType, std::set<std::string>> INSTR_TYPES = {
      {
          "adc", "and", "bit", "cmp", "cpx", "cpy", "eor", "lda", "ldx", "ldy", "ora", "sbc",
          "adc_cmos", "sbc_cmos", "bit_cmos",
-         "lax", "asr", "arr", "ane", "lxa", "sbx", "anc", "lds", //illegal
+         "lax", "asr", "arr", "ane", "lxa", "sbx", "anc", "lds" //illegal
 
      }},
     {InstrType_W,
      {
          "sta", "stx", "sty",
          "sax", "sha", "shy", "shx", "shs",
-         "stz", // cmos
+         "stz" // cmos
      }},
     {InstrType_Branch,
      {
          "bcc", "bcs", "beq", "bmi", "bne", "bpl", "bvc", "bvs",
          "bra", // cmos
          "bbr0", "bbr1", "bbr2", "bbr3", "bbr4", "bbr5", "bbr6", "bbr7",
-         "bbs0", "bbs1", "bbs2", "bbs3", "bbs4", "bbs5", "bbs6", "bbs7", //Rockwell
+         "bbs0", "bbs1", "bbs2", "bbs3", "bbs4", "bbs5", "bbs6", "bbs7" //Rockwell
      }},
     {InstrType_IMP,
      {
          "clc", "cld", "clv", "dex", "dey", "inx", "iny", "sec", "sed", "sei", "tax", "tay", "tsx", "txa", "txs", "tya",
          "cli",
-         "ill", // illegal
+         "ill" // illegal
      }},
     {InstrType_Push,
      {
          "pha", "php",
-         "phx", "phy", // cmos
+         "phx", "phy" // cmos
      }},
     {InstrType_Pop,
      {
          "pla", "plp",
-         "plx", "ply", // cmos
+         "plx", "ply" // cmos
      }},
     {InstrType_RMW,
      {
@@ -178,7 +178,7 @@ static std::map<InstrType, std::set<std::string>> INSTR_TYPES = {
          "slo", "rla", "sre", "rra", "dcp", "isb", //illegal
          "trb", "tsb",                             // cmos
          "rmb0", "rmb1", "rmb2", "rmb3", "rmb4", "rmb5", "rmb6", "rmb7",
-         "smb0", "smb1", "smb2", "smb3", "smb4", "smb5", "smb6", "smb7", //Rockwell
+         "smb0", "smb1", "smb2", "smb3", "smb4", "smb5", "smb6", "smb7" //Rockwell
      }},
 };
 

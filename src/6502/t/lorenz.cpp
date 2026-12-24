@@ -78,7 +78,7 @@ static const uint8_t g_irq[] = {
     0x29, 0x10,       // AND    #$10
     0xF0, 0x03,       // BEQ    $FF58
     0x6C, 0x16, 0x03, // JMP    ($0316)
-    0x6C, 0x14, 0x03, // JMP    ($0314)
+    0x6C, 0x14, 0x03  // JMP    ($0314)
 };
 
 #define HACK_OPCODE (2)
