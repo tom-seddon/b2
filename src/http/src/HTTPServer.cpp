@@ -81,6 +81,7 @@ static std::string GetEscaped(std::string str) {
     return result;
 }
 
+// TODO: should replace this with the HTTPResponse stock responses.
 static HTTPResponse CreateErrorResponse(const HTTPRequest &request,
                                         std::string status) {
     std::string body;
@@ -175,6 +176,13 @@ HTTPHandler::~HTTPHandler() {
 //////////////////////////////////////////////////////////////////////////
 //////////////////////////////////////////////////////////////////////////
 
+void HTTPHandler::ThreadReceivedRequest(const HTTPServer *server, const HTTPRequest &request) {
+    (void)server, (void)request;
+}
+
+//////////////////////////////////////////////////////////////////////////
+//////////////////////////////////////////////////////////////////////////
+
 HTTPServer::HTTPServer() {
 }
 
@@ -199,7 +207,7 @@ class HTTPServerImpl : public HTTPServer {
     HTTPServerImpl();
     ~HTTPServerImpl();
 
-    bool Start(int port, LogSet *logs) override;
+    bool Start(int port, std::string required_bearer_token, LogSet *logs) override;
     int GetListenPort() override;
     void SetHandler(std::shared_ptr<HTTPHandler> handler) override;
     void SendResponse(const HTTPResponseData &response_data, HTTPResponse response) override;
@@ -245,6 +253,7 @@ class HTTPServerImpl : public HTTPServer {
         uv_loop_t loop{};
         std::shared_ptr<HTTPHandler> handler;
         int actual_listen_port = -1;
+        std::string required_bearer_token;
     };
 
     SharedData m_sd;
@@ -315,7 +324,7 @@ HTTPServerImpl::~HTTPServerImpl() {
 //////////////////////////////////////////////////////////////////////////
 //////////////////////////////////////////////////////////////////////////
 
-bool HTTPServerImpl::Start(int port, LogSet *logs) {
+bool HTTPServerImpl::Start(int port, std::string required_bearer_token, LogSet *logs) {
     ASSERT(!m_sd.loop.data);
 
     int rc = uv_loop_init(&m_sd.loop);
@@ -325,6 +334,7 @@ bool HTTPServerImpl::Start(int port, LogSet *logs) {
     }
 
     m_sd.loop.data = this;
+    m_sd.required_bearer_token = std::move(required_bearer_token);
 
     rc = uv_tcp_init(&m_sd.loop, &m_td.listen_tcp);
     if (rc != 0) {
@@ -654,7 +664,7 @@ int HTTPServerImpl::HandleHeaderValue(llhttp_t *parser, const char *at, size_t l
 
         // https://tools.ietf.org/html/rfc2616#section-4.2
         if (!conn->value->empty()) {
-            conn->value->append(1, ',');
+            conn->value->push_back(',');
         }
     }
 
@@ -898,8 +908,34 @@ int HTTPServerImpl::HandleMessageComplete(llhttp_t *parser) {
         }
     }
 
+    std::shared_ptr<HTTPHandler> handler = conn->server->m_sd.handler;
+    if (!!handler) {
+        handler->ThreadReceivedRequest(conn->server, conn->request);
+    }
+
     HTTPResponse response;
     bool send_response = false;
+
+    //
+    if (!conn->server->m_sd.required_bearer_token.empty()) {
+        const auto &it = conn->request.headers.find(AUTHORIZATION);
+        if (it == conn->request.headers.end()) {
+            response = CreateErrorResponse(conn->request, "401 Unauthorized");
+            send_response = true;
+        } else if (!it->second.starts_with(BEARER)) {
+            response = CreateErrorResponse(conn->request, "401 Unauthorized");
+            send_response = true;
+        } else {
+            std::string::size_type i = it->second.find_first_not_of(' ', BEARER.size());
+            if (i == std::string::npos) {
+                response = CreateErrorResponse(conn->request, "400 Bad Request");
+                send_response = true;
+            } else if (it->second.substr(i) != conn->server->m_sd.required_bearer_token) {
+                response = CreateErrorResponse(conn->request, "401 Unauthorized");
+                send_response = true;
+            }
+        }
+    }
 
     // If the request is application/x-www-form-urlencoded, try to interpret the
     // body. Find the key=value pairs, add them to the query parameters, then
@@ -919,8 +955,6 @@ int HTTPServerImpl::HandleMessageComplete(llhttp_t *parser) {
     }
 
     if (!send_response) {
-        std::shared_ptr<HTTPHandler> handler = conn->server->m_sd.handler;
-
         if (!!handler) {
             send_response = handler->ThreadHandleRequest(&response, conn->server, std::move(conn->request));
         } else {

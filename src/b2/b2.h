@@ -271,7 +271,7 @@ extern GlobalSettings g_global_settings;
 
 // there's no return value for this. Check the result of GetHTTPServerListenPort
 // for as much information as there is to have.
-void StartHTTPServer(Messages *messages);
+void StartHTTPServer(bool require_bearer_token, Messages *messages);
 
 void StopHTTPServer();
 

@@ -7,6 +7,7 @@
 //#include "conf.h"
 
 #include <memory>
+#include <string>
 
 struct LogSet;
 class HTTPServer;
@@ -21,6 +22,15 @@ class HTTPHandler : public std::enable_shared_from_this<HTTPHandler> {
   public:
     virtual ~HTTPHandler() = 0;
 
+    // Called to indicate that a request was received, and it wasn't obviously
+    // invalid. If it checks out, ThreadHandleRequest will be called.
+    //
+    // This mainly exists for testing purposes.
+    //
+    // Default impl does nothing.
+    virtual void ThreadReceivedRequest(const HTTPServer *server, const HTTPRequest &request);
+
+    // Called to handle a request.
     virtual bool ThreadHandleRequest(HTTPResponse *response, HTTPServer *server, HTTPRequest &&request) = 0;
 
   protected:
@@ -43,7 +53,8 @@ class HTTPServer {
     HTTPServer(HTTPServer &&) = delete;
     HTTPServer &operator=(HTTPServer &&) = delete;
 
-    virtual bool Start(int port, LogSet *messages) = 0;
+    // If required_bearer_token is empty, there's no authentication.
+    virtual bool Start(int port, std::string required_bearer_token, LogSet *messages) = 0;
     virtual int GetListenPort() = 0;
 
     virtual void SetHandler(std::shared_ptr<HTTPHandler> handler) = 0;

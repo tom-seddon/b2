@@ -31,6 +31,9 @@ extern const std::string DEFAULT_CONTENT_TYPE;
 extern const std::string CONTENT_TYPE;
 extern const std::string CHARSET_PREFIX;
 
+extern const std::string AUTHORIZATION;
+extern const std::string BEARER;
+
 //////////////////////////////////////////////////////////////////////////
 //////////////////////////////////////////////////////////////////////////
 

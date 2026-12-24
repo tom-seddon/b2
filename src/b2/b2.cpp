@@ -1541,7 +1541,7 @@ static std::unique_ptr<HTTPServer> g_http_server;
 static std::shared_ptr<HTTPHandler> g_http_handler;
 static int g_requested_http_server_port = -1;
 
-void StartHTTPServer(Messages *messages) {
+void StartHTTPServer(bool require_bearer_token, Messages *messages) {
     if (g_requested_http_server_port < 0) {
         return;
     }
@@ -1551,7 +1551,7 @@ void StartHTTPServer(Messages *messages) {
     }
 
     g_http_server = CreateHTTPServer();
-    if (!g_http_server->Start(g_requested_http_server_port, messages)) {
+    if (!g_http_server->Start(g_requested_http_server_port, "", messages)) {
         g_http_server.reset();
         messages->e.f("Failed to start HTTP server.\n");
         return;
@@ -1776,7 +1776,7 @@ static int main2(AppHandler *app_handler, const std::shared_ptr<MessageList> &in
     // TODO: not very nice, but StartHTTPServer gets called via the UI as well,
     // and the app handler isn't accessible there.
     g_requested_http_server_port = app_handler->GetRequestedHttpServerListenPort();
-    StartHTTPServer(&init_messages);
+    StartHTTPServer(false, &init_messages);
 
     app_handler->SetActualHttpServerListenPort(GetHTTPServerListenPort());
 
