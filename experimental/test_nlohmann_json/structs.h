@@ -6,6 +6,7 @@
 
 #include <shared/enums.h>
 #include <typeinfo>
+#include <utility>
 
 class EnumTraitsBase;
 

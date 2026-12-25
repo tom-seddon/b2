@@ -12,10 +12,10 @@ StructField::StructField(const char *name_,
                          const Struct *struct_type_,
                          const EnumTraitsBase *enum_type_)
     : name(name_)
-    , type(type_)
     , type_name(type_name_)
     , offset(offset_)
     , size(size_)
+    , type(type_)
     , struct_type(struct_type_)
     , enum_type(enum_type_) {
 }
