@@ -508,8 +508,19 @@ bool LoadGlobalConfig(Messages *messages) {
         return false;
     }
 
-    bool good = LoadGlobalConfigNLohmannJSON(fname, messages);
-    return good;
+    std::unique_ptr<ConfigFile> config_file;
+
+    nlohmann::json j;
+    if (LoadJSONFile2(&j, fname, messages, LoadFlag_MightNotExist)) {
+        config_file = LoadConfigFile(j, fname, messages);
+        if (!config_file) {
+            return false;
+        }
+    }
+
+    ApplyConfigFile(config_file, messages);
+
+    return true;
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -531,6 +542,13 @@ bool SaveGlobalConfig(Messages *messages) {
         return false;
     }
 
-    bool good = SaveGlobalConfigNLohmannJSON(fname, messages);
-    return good;
+    std::unique_ptr<ConfigFile> config_file = GetConfigFile();
+
+    nlohmann::json j_config = SaveConfigFile(config_file);
+
+    if (!SaveJSONFile(j_config, fname, messages)) {
+        return false;
+    }
+
+    return true;
 }

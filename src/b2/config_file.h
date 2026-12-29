@@ -12,8 +12,26 @@ struct TraceUISettings;
 //////////////////////////////////////////////////////////////////////////
 //////////////////////////////////////////////////////////////////////////
 
-bool LoadGlobalConfigNLohmannJSON(const std::string &path, Messages *msg);
-bool SaveGlobalConfigNLohmannJSON(const std::string &path, Messages *msg);
+struct ConfigFile {
+    virtual ~ConfigFile() = default;
+
+  protected:
+    ConfigFile() = default;
+};
+
+//////////////////////////////////////////////////////////////////////////
+//////////////////////////////////////////////////////////////////////////
+
+// The supplied path is only ever used to form error messages, if any.
+std::unique_ptr<ConfigFile> LoadConfigFile(const nlohmann::json &j, const std::string &path, Messages *msg);
+
+// It's valid for the config file to be nullptr - in which case default configs
+// will be applied, as if there were no config file.
+void ApplyConfigFile(const std::unique_ptr<ConfigFile> &config_file, Messages *msg);
+
+std::unique_ptr<ConfigFile> GetConfigFile();
+
+nlohmann::json SaveConfigFile(const std::unique_ptr<ConfigFile> &config_file);
 
 //////////////////////////////////////////////////////////////////////////
 //////////////////////////////////////////////////////////////////////////

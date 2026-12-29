@@ -14,7 +14,6 @@
 #include "joysticks.h"
 #include <beeb/DiscInterface.h>
 #include <shared/strings.h>
-#include <shared/file_io.h>
 
 //////////////////////////////////////////////////////////////////////////
 //////////////////////////////////////////////////////////////////////////
@@ -689,7 +688,7 @@ static void LoadNVRAM(const nlohmann::json &j_nvram, std::vector<uint8_t> *maste
 //////////////////////////////////////////////////////////////////////////
 //////////////////////////////////////////////////////////////////////////
 
-struct Config {
+struct ConfigFile2 : public ConfigFile {
     GlobalSettings globals;
     std::map<std::string, RecentPathsEntryJSON> recent_paths;
     nlohmann::json selector_dialog_persistent_data;
@@ -700,8 +699,11 @@ struct Config {
     BeebLinkJSON beeblink;
     nlohmann::json::array_t new_configs;
     JoysticksJSON joysticks;
+
+    // only used when loading.
+    nlohmann::json old_nvram;
 };
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Config,
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(ConfigFile2,
                                                 globals,
                                                 recent_paths,
                                                 selector_dialog_persistent_data,
@@ -713,46 +715,65 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Config,
                                                 new_configs,
                                                 joysticks);
 
-bool LoadGlobalConfigNLohmannJSON(const std::string &path, Messages *msg) {
-    // Special-case handling to accommodate old-style config files.
-    std::vector<uint8_t> master_nvram, compact_nvram;
+//////////////////////////////////////////////////////////////////////////
+//////////////////////////////////////////////////////////////////////////
 
-    nlohmann::json j_config;
-    if (LoadJSONFile2(&j_config, path, msg, LoadFlag_MightNotExist)) {
+std::unique_ptr<ConfigFile> LoadConfigFile(const nlohmann::json &j, const std::string &path, Messages *msg) {
+    auto config_file = std::make_unique<ConfigFile2>();
 
-        std::string exc_what;
-        Config config;
-        if (LoadJSON(&config, j_config, &exc_what)) {
-            g_global_settings = config.globals;
-
-            LoadRecentPaths(config.recent_paths);
-
-            LoadSelectorDialogPersistentData(config.selector_dialog_persistent_data, nullptr);
-
-            LoadKeymaps(config.new_keymaps, msg);
-
-            LoadShortcuts(config.shortcuts, msg);
-
-            LoadWindows(config.windows, msg);
-
-            LoadConfigs(config.new_configs, msg);
-
-            AddDefaultBeebConfigs(false);
-
-            SetDefaultTraceUISettings(config.trace);
-
-            LoadBeebLink(config.beeblink);
-
-            if (const nlohmann::json *j_nvram = GetValue(j_config, key_nvram)) {
-                LOGF(LOADSAVE, "Loading old NVRAM.\n");
-
-                LoadNVRAM(*j_nvram, &master_nvram, &compact_nvram, msg);
-            }
-
-            LoadJoysticks(config.joysticks);
-        } else {
+    std::string exc_what;
+    if (!LoadJSON(config_file.get(), j, &exc_what)) {
+        if (msg) {
             msg->w.f("%s: %s\n", exc_what.c_str(), path.c_str());
         }
+
+        return nullptr;
+    }
+
+    // bleargh.
+    if (const nlohmann::json *j_nvram = GetValue(j, key_nvram)) {
+        if (j_nvram->is_object()) {
+            config_file->old_nvram = *j_nvram;
+        }
+    }
+
+    return config_file;
+}
+
+void ApplyConfigFile(const std::unique_ptr<ConfigFile> &config_file_, Messages *msg) {
+    std::vector<uint8_t> master_nvram, compact_nvram;
+
+    if (!!config_file_) {
+        ASSERT(dynamic_cast<ConfigFile2 *>(config_file_.get()));
+        auto *config_file = (ConfigFile2 *)config_file_.get();
+
+        g_global_settings = config_file->globals;
+
+        LoadRecentPaths(config_file->recent_paths);
+
+        LoadSelectorDialogPersistentData(config_file->selector_dialog_persistent_data, nullptr);
+
+        LoadKeymaps(config_file->new_keymaps, msg);
+
+        LoadShortcuts(config_file->shortcuts, msg);
+
+        LoadWindows(config_file->windows, msg);
+
+        LoadConfigs(config_file->new_configs, msg);
+
+        AddDefaultBeebConfigs(false);
+
+        SetDefaultTraceUISettings(config_file->trace);
+
+        LoadBeebLink(config_file->beeblink);
+
+        if (config_file->old_nvram.is_object()) {
+            LOGF(LOADSAVE, "Loading old NVRAM.\n");
+
+            LoadNVRAM(config_file->old_nvram, &master_nvram, &compact_nvram, msg);
+        }
+
+        LoadJoysticks(config_file->joysticks);
     }
 
     // The rest of the code assumes there's at least 1 config and 1 keymap - so
@@ -791,30 +812,34 @@ bool LoadGlobalConfigNLohmannJSON(const std::string &path, Messages *msg) {
             }
         }
     }
-
-    return true;
 }
 
-bool SaveGlobalConfigNLohmannJSON(const std::string &path, Messages *msg) {
-    Config config;
+//////////////////////////////////////////////////////////////////////////
+//////////////////////////////////////////////////////////////////////////
 
-    config.globals = g_global_settings;
-    config.recent_paths = SaveRecentPaths();
-    config.selector_dialog_persistent_data = SaveSelectorDialogPersistentData();
-    config.new_keymaps = SaveKeymaps();
-    config.shortcuts = SaveShortcuts();
-    config.windows = SaveWindows();
-    config.trace = GetDefaultTraceUISettings();
-    config.beeblink = SaveBeebLink();
-    config.new_configs = SaveConfigs();
-    config.joysticks = SaveJoysticks();
+std::unique_ptr<ConfigFile> GetConfigFile() {
+    auto config = std::make_unique<ConfigFile2>();
 
-    nlohmann::json j_config = config;
-    if (!SaveJSONFile(j_config, path, msg)) {
-        return false;
-    }
+    config->globals = g_global_settings;
+    config->recent_paths = SaveRecentPaths();
+    config->selector_dialog_persistent_data = SaveSelectorDialogPersistentData();
+    config->new_keymaps = SaveKeymaps();
+    config->shortcuts = SaveShortcuts();
+    config->windows = SaveWindows();
+    config->trace = GetDefaultTraceUISettings();
+    config->beeblink = SaveBeebLink();
+    config->new_configs = SaveConfigs();
+    config->joysticks = SaveJoysticks();
 
-    return true;
+    return config;
+}
+
+//////////////////////////////////////////////////////////////////////////
+//////////////////////////////////////////////////////////////////////////
+
+nlohmann::json SaveConfigFile(const std::unique_ptr<ConfigFile> &config_file) {
+    ASSERT(dynamic_cast<ConfigFile2 *>(config_file.get()));
+    return *(ConfigFile2 *)config_file.get();
 }
 
 //////////////////////////////////////////////////////////////////////////
