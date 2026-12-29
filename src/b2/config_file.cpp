@@ -688,7 +688,7 @@ static void LoadNVRAM(const nlohmann::json &j_nvram, std::vector<uint8_t> *maste
 //////////////////////////////////////////////////////////////////////////
 //////////////////////////////////////////////////////////////////////////
 
-struct ConfigFile2 : public ConfigFile {
+struct ConfigFileImpl : public ConfigFile {
     GlobalSettings globals;
     std::map<std::string, RecentPathsEntryJSON> recent_paths;
     nlohmann::json selector_dialog_persistent_data;
@@ -703,7 +703,7 @@ struct ConfigFile2 : public ConfigFile {
     // only used when loading.
     nlohmann::json old_nvram;
 };
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(ConfigFile2,
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(ConfigFileImpl,
                                                 globals,
                                                 recent_paths,
                                                 selector_dialog_persistent_data,
@@ -719,7 +719,7 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(ConfigFile2,
 //////////////////////////////////////////////////////////////////////////
 
 std::unique_ptr<ConfigFile> LoadConfigFile(const nlohmann::json &j, const std::string &path, Messages *msg) {
-    auto config_file = std::make_unique<ConfigFile2>();
+    auto config_file = std::make_unique<ConfigFileImpl>();
 
     std::string exc_what;
     if (!LoadJSON(config_file.get(), j, &exc_what)) {
@@ -744,8 +744,8 @@ void ApplyConfigFile(const std::unique_ptr<ConfigFile> &config_file_, Messages *
     std::vector<uint8_t> master_nvram, compact_nvram;
 
     if (!!config_file_) {
-        ASSERT(dynamic_cast<ConfigFile2 *>(config_file_.get()));
-        auto *config_file = (ConfigFile2 *)config_file_.get();
+        ASSERT(dynamic_cast<ConfigFileImpl *>(config_file_.get()));
+        auto *config_file = (ConfigFileImpl *)config_file_.get();
 
         g_global_settings = config_file->globals;
 
@@ -818,7 +818,7 @@ void ApplyConfigFile(const std::unique_ptr<ConfigFile> &config_file_, Messages *
 //////////////////////////////////////////////////////////////////////////
 
 std::unique_ptr<ConfigFile> GetConfigFile() {
-    auto config = std::make_unique<ConfigFile2>();
+    auto config = std::make_unique<ConfigFileImpl>();
 
     config->globals = g_global_settings;
     config->recent_paths = SaveRecentPaths();
@@ -838,8 +838,8 @@ std::unique_ptr<ConfigFile> GetConfigFile() {
 //////////////////////////////////////////////////////////////////////////
 
 nlohmann::json SaveConfigFile(const std::unique_ptr<ConfigFile> &config_file) {
-    ASSERT(dynamic_cast<ConfigFile2 *>(config_file.get()));
-    return *(ConfigFile2 *)config_file.get();
+    ASSERT(dynamic_cast<ConfigFileImpl *>(config_file.get()));
+    return *(ConfigFileImpl *)config_file.get();
 }
 
 //////////////////////////////////////////////////////////////////////////
