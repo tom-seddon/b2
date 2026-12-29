@@ -207,7 +207,7 @@ class HTTPServerImpl : public HTTPServer {
     HTTPServerImpl();
     ~HTTPServerImpl();
 
-    bool Start(int port, std::string required_bearer_token, LogSet *logs) override;
+    bool Start(int port, std::string required_bearer_token, const LogSet &logs) override;
     int GetListenPort() override;
     void SetHandler(std::shared_ptr<HTTPHandler> handler) override;
     void SendResponse(const HTTPResponseData &response_data, HTTPResponse response) override;
@@ -324,12 +324,12 @@ HTTPServerImpl::~HTTPServerImpl() {
 //////////////////////////////////////////////////////////////////////////
 //////////////////////////////////////////////////////////////////////////
 
-bool HTTPServerImpl::Start(int port, std::string required_bearer_token, LogSet *logs) {
+bool HTTPServerImpl::Start(int port, std::string required_bearer_token, const LogSet &logs) {
     ASSERT(!m_sd.loop.data);
 
     int rc = uv_loop_init(&m_sd.loop);
     if (rc != 0) {
-        PrintLibUVError(&logs->e, rc, "uv_loop_init failed");
+        PrintLibUVError(&logs.e, rc, "uv_loop_init failed");
         return false;
     }
 
@@ -338,7 +338,7 @@ bool HTTPServerImpl::Start(int port, std::string required_bearer_token, LogSet *
 
     rc = uv_tcp_init(&m_sd.loop, &m_td.listen_tcp);
     if (rc != 0) {
-        PrintLibUVError(&logs->e, rc, "uv_tcp_init failed");
+        PrintLibUVError(&logs.e, rc, "uv_tcp_init failed");
         return false;
     }
 
@@ -352,7 +352,7 @@ bool HTTPServerImpl::Start(int port, std::string required_bearer_token, LogSet *
         uv_ip4_addr("127.0.0.1", port, &addr);
         rc = uv_tcp_bind(&m_td.listen_tcp, (struct sockaddr *)&addr, 0);
         if (rc != 0) {
-            PrintLibUVError(&logs->e, rc, "uv_tcp_bind failed");
+            PrintLibUVError(&logs.e, rc, "uv_tcp_bind failed");
             this->CloseListenHandle();
             return false;
         }
@@ -361,19 +361,19 @@ bool HTTPServerImpl::Start(int port, std::string required_bearer_token, LogSet *
         int actual_addr_len = sizeof actual_addr;
         rc = uv_tcp_getsockname(&m_td.listen_tcp, (struct sockaddr *)&actual_addr, &actual_addr_len);
         if (rc != 0) {
-            PrintLibUVError(&logs->e, rc, "uv_tcp_getsockname failed");
+            PrintLibUVError(&logs.e, rc, "uv_tcp_getsockname failed");
             this->CloseListenHandle();
             return false;
         }
 
         if (actual_addr_len != sizeof(sockaddr_in)) {
-            logs->e.f("didn't open AF_INET socket: actual_addr_len=%d", actual_addr_len);
+            logs.e.f("didn't open AF_INET socket: actual_addr_len=%d", actual_addr_len);
             this->CloseListenHandle();
             return false;
         }
 
         if (actual_addr.ss_family != AF_INET) {
-            logs->e.f("didn't open AF_INET socket: ss_family=%u (0x%x)", actual_addr.ss_family, actual_addr.ss_family);
+            logs.e.f("didn't open AF_INET socket: ss_family=%u (0x%x)", actual_addr.ss_family, actual_addr.ss_family);
             this->CloseListenHandle();
             return false;
         }
@@ -384,7 +384,7 @@ bool HTTPServerImpl::Start(int port, std::string required_bearer_token, LogSet *
 
         rc = uv_listen((uv_stream_t *)&m_td.listen_tcp, 10, &HandleNewConnection);
         if (rc != 0) {
-            PrintLibUVError(&logs->e, rc, "uv_listen failed");
+            PrintLibUVError(&logs.e, rc, "uv_listen failed");
             this->CloseListenHandle();
             return false;
         }
@@ -394,7 +394,7 @@ bool HTTPServerImpl::Start(int port, std::string required_bearer_token, LogSet *
         this->ThreadMain();
     });
 
-    logs->i.f("HTTP server listening on port %d (0x%x)\n", port, port);
+    logs.i.f("HTTP server listening on port %d (0x%x)\n", port, port);
 
     return true;
 }

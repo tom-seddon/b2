@@ -23,7 +23,7 @@ class HTTPHandler : public std::enable_shared_from_this<HTTPHandler> {
     virtual ~HTTPHandler() = 0;
 
     // Called to indicate that a request was received, and it wasn't obviously
-    // invalid. If it checks out, ThreadHandleRequest will be called.
+    // invalid. If no further checks fail, ThreadHandleRequest will be called.
     //
     // This mainly exists for testing purposes.
     //
@@ -54,7 +54,7 @@ class HTTPServer {
     HTTPServer &operator=(HTTPServer &&) = delete;
 
     // If required_bearer_token is empty, there's no authentication.
-    virtual bool Start(int port, std::string required_bearer_token, LogSet *messages) = 0;
+    virtual bool Start(int port, std::string required_bearer_token, const LogSet &logs) = 0;
     virtual int GetListenPort() = 0;
 
     virtual void SetHandler(std::shared_ptr<HTTPHandler> handler) = 0;

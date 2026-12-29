@@ -767,7 +767,7 @@ void BeebWindow::OptionsUI::DoImGui() {
             } else {
                 ImGui::TextUnformatted("HTTP server not running");
                 if (ImGui::Button("Start HTTP server")) {
-                    StartHTTPServer(&m_beeb_window->m_msg);
+                    StartHTTPServer(m_beeb_window->m_msg);
                 }
             }
         } else {

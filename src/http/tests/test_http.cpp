@@ -68,7 +68,7 @@ static void Test(bool require_token, bool submit_token) {
 
     std::unique_ptr<HTTPServer> server = CreateHTTPServer();
 
-    TEST_TRUE(server->Start(PORT, require_token ? BEARER_TOKEN : "", &logs));
+    TEST_TRUE(server->Start(PORT, require_token ? BEARER_TOKEN : "", logs));
 
     auto handler = std::make_shared<HTTPTestHandler>();
     server->SetHandler(handler);
