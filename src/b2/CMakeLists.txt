@@ -42,7 +42,7 @@ add_library(b2_lib STATIC
   keymap.cpp keymap.h
   keys.cpp keys.h keys.inl
   load_save.cpp load_save.h
-  load_save_config_nlohmann_json.cpp load_save_config_nlohmann_json.h
+  config_file.cpp config_file.h
   misc.cpp misc.h misc.inl
   native_ui.cpp native_ui.h native_ui_private.h native_ui_private.cpp native_ui_private.inl
   roms.cpp roms.h

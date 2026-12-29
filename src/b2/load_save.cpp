@@ -11,7 +11,7 @@
 #include <ShlObj.h>
 #endif
 #include <shared/file_io.h>
-#include "load_save_config_nlohmann_json.h"
+#include "config_file.h"
 #include "native_ui.h"
 #include "BeebWindows.h"
 #include "b2.h"
