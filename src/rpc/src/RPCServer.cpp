@@ -2,7 +2,7 @@
 #include <rpc/RPCServer.h>
 #include <thread>
 #include <uv.h>
-#include <shared/Mutex.h>
+#include <shared/mutex.h>
 #include <shared/debug.h>
 #include <shared/log.h>
 #include <map>
@@ -331,7 +331,7 @@ void RPCServerImpl::HandleRead(uv_stream_t *stream, ssize_t num_read, const uv_b
         // Ignore.
     } else if (num_read > 0) {
         ASSERT(num_read < CHUNK_SIZE_BYTES);
-        conn->data.resize(conn->read_index + num_read);
+        conn->data.resize(conn->read_index + (size_t)num_read);
     }
 }
 

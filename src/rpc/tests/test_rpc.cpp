@@ -4,7 +4,11 @@
 #include <rpc/rpc.h>
 #include <rpc/RPCServer.h>
 #include <rpc/rpc_client.h>
+#if SYSTEM_WINDOWS
 #include <process.h>
+#else
+#include <unistd.h>
+#endif
 #include <shared/strings.h>
 #include <shared/log.h>
 
