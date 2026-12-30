@@ -35,6 +35,18 @@ RPCHandler::~RPCHandler() {
 //////////////////////////////////////////////////////////////////////////
 //////////////////////////////////////////////////////////////////////////
 
+void RPCHandler::ThreadOnConnect() {
+}
+
+//////////////////////////////////////////////////////////////////////////
+//////////////////////////////////////////////////////////////////////////
+
+void RPCHandler::ThreadOnRequestRejected() {
+}
+
+//////////////////////////////////////////////////////////////////////////
+//////////////////////////////////////////////////////////////////////////
+
 RPCServer::~RPCServer() {
 }
 
@@ -69,7 +81,7 @@ class RPCServerImpl : public RPCServer {
     struct SharedData {
         uv_loop_t loop{};
 
-        Mutex mutex;
+        mutable Mutex mutex;
         std::shared_ptr<RPCHandler> handler;
     };
 
@@ -81,6 +93,8 @@ class RPCServerImpl : public RPCServer {
     void ThreadMain();
     void CloseConnection(Connection *conn);
     void HandleMessage(const std::vector<unsigned char> &data);
+    std::shared_ptr<RPCHandler> GetHandler() const;
+    void Reject();
 
     static void HandleNewConnection(uv_stream_t *server_pipe, int status);
     static void HandleReadAlloc(uv_handle_t *handle, size_t suggested_size, uv_buf_t *buf);
@@ -232,6 +246,7 @@ void RPCServerImpl::HandleMessage(const std::vector<unsigned char> &data) {
         j_request = nlohmann::json::parse(data.begin(), data.end());
     } catch (const nlohmann::json::exception &exc) {
         LOG(RPCSV).f("JSON parse failed: %s\n", exc.what());
+        this->Reject();
         return;
     }
 
@@ -240,17 +255,30 @@ void RPCServerImpl::HandleMessage(const std::vector<unsigned char> &data) {
         request = j_request.get<RPCRequest>();
     } catch (const nlohmann::json::exception &exc) {
         LOG(RPCSV).f("Request parse failed: %s\n", exc.what());
+        this->Reject();
         return;
     }
 
-    std::shared_ptr<RPCHandler> handler;
-    {
-        LockGuard<Mutex> lock(m_sd.mutex);
-        handler = m_sd.handler;
-    }
-
-    if (!!handler) {
+    if (std::shared_ptr<RPCHandler> handler = this->GetHandler()) {
         handler->ThreadHandleRequest(std::move(request));
+    }
+}
+
+//////////////////////////////////////////////////////////////////////////
+//////////////////////////////////////////////////////////////////////////
+
+std::shared_ptr<RPCHandler> RPCServerImpl::GetHandler() const {
+    LockGuard<Mutex> lock(m_sd.mutex);
+
+    return m_sd.handler;
+}
+
+//////////////////////////////////////////////////////////////////////////
+//////////////////////////////////////////////////////////////////////////
+
+void RPCServerImpl::Reject() {
+    if (std::shared_ptr<RPCHandler> handler = this->GetHandler()) {
+        handler->ThreadOnRequestRejected();
     }
 }
 
@@ -283,14 +311,22 @@ void RPCServerImpl::HandleNewConnection(uv_stream_t *server_pipe, int status) {
         return;
     }
 
+    conn->id = server->m_td.next_connection_id++;
     conn->pipe.data = conn;
     conn->server = server;
+
+    ASSERT(server->m_td.connection_by_id.count(conn->id) == 0);
+    server->m_td.connection_by_id[conn->id] = conn;
 
     rc = uv_read_start((uv_stream_t *)&conn->pipe, &HandleReadAlloc, &HandleRead);
     if (rc != 0) {
         LogUVFailure(&LOG(RPCSV), rc, "uv_read_start (connection callback) failed");
         conn->server->CloseConnection(conn);
         return;
+    }
+
+    if (std::shared_ptr<RPCHandler> handler = server->GetHandler()) {
+        handler->ThreadOnConnect();
     }
 }
 
@@ -330,8 +366,14 @@ void RPCServerImpl::HandleRead(uv_stream_t *stream, ssize_t num_read, const uv_b
     } else if (num_read == 0) {
         // Ignore.
     } else if (num_read > 0) {
-        ASSERT(num_read < CHUNK_SIZE_BYTES);
+        ASSERT(num_read <= CHUNK_SIZE_BYTES);
         conn->data.resize(conn->read_index + (size_t)num_read);
+
+        if (conn->data.size() > MAX_REQUEST_SIZE_BYTES) {
+            // Reject the message. It's just too large.
+            conn->server->Reject();
+            conn->server->CloseConnection(conn);
+        }
     }
 }
 

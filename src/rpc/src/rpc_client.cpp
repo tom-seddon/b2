@@ -70,10 +70,10 @@ bool SendRPCRequest(const std::string &path, const RPCRequest &request, const Lo
         rs.logs = &logs;
         rs.str = nlohmann::json(request).dump();
 
-        if (rs.str.size() > MAX_REQUEST_SIZE_BYTES) {
-            logs.e.f("Data too large to send\n");
-            return false;
-        }
+        //if (rs.str.size() > MAX_REQUEST_SIZE_BYTES) {
+        //    logs.e.f("Data too large to send\n");
+        //    return false;
+        //}
 
         rc = uv_loop_init(&rs.loop);
         if (rc != 0) {
@@ -107,6 +107,9 @@ done:
 
         uv_run(&rs.loop, UV_RUN_DEFAULT);
     }
+
+    uv_loop_close(&rs.loop);
+    rs.loop = {};
 
     return rs.success;
 }

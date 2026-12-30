@@ -26,7 +26,7 @@ static constexpr unsigned MAX_REQUEST_SIZE_BYTES = 1048576;
 
 struct RPCRequest {
     std::string method;
-    nlohmann::json::object_t params;
+    nlohmann::json params;
 };
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(RPCRequest, method, params);
 

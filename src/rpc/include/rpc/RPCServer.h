@@ -18,8 +18,19 @@ class RPCHandler : public std::enable_shared_from_this<RPCHandler> {
   public:
     virtual ~RPCHandler() = 0;
 
+    // Called to indicate a client did connect - the request may or may not be
+    // handled.
+    //
+    // Default impl does nothing.
+    virtual void ThreadOnConnect();
+
+    // Called to indicate a request was rejected.
+    //
+    // Default impl does nothing.
+    virtual void ThreadOnRequestRejected();
+
     // Called to handle a request.
-    virtual void ThreadHandleRequest(RPCRequest &&request) const = 0;
+    virtual void ThreadHandleRequest(RPCRequest &&request) = 0;
 
   protected:
   private:
