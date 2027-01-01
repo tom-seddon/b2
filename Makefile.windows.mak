@@ -26,7 +26,7 @@ precommit_vs:
 
 .PHONY:precommit_vs2022
 precommit_vs2022:
-	$(_V)$(MAKE) _precommit_vs "OPTIONS=--vs2026"
+	$(_V)$(MAKE) _precommit_vs "OPTIONS=--vs2022"
 
 .PHONY:precommit_vs2026
 precommit_vs2026:
