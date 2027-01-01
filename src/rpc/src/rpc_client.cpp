@@ -13,7 +13,7 @@
 //////////////////////////////////////////////////////////////////////////
 
 struct RequestState {
-    std::string str;
+    const std::string *str = nullptr; //not null once initialised
     bool success = false;
     const LogSet *logs = nullptr; //not null once initialised
     uv_loop_t loop{};
@@ -49,7 +49,7 @@ static void HandleConnect(uv_connect_t *req, int status) {
         return;
     }
 
-    uv_buf_t buf = uv_buf_init(rs->str.data(), (unsigned)rs->str.size());
+    uv_buf_t buf = uv_buf_init(const_cast<char *>(rs->str->data()), (unsigned)rs->str->size());
     rs->write.data = rs;
     int rc = uv_write(&rs->write, (uv_stream_t *)&rs->pipe, &buf, 1, &HandleWritten);
     if (rc != 0) {
@@ -63,12 +63,22 @@ static void HandleConnect(uv_connect_t *req, int status) {
 //////////////////////////////////////////////////////////////////////////
 
 bool SendRPCRequest(const std::string &path, const RPCRequest &request, const LogSet &logs) {
+    std::string request_str = nlohmann::json(request).dump();
+
+    bool good = SendRPCRequestData(path, request_str, logs);
+    return good;
+}
+
+//////////////////////////////////////////////////////////////////////////
+//////////////////////////////////////////////////////////////////////////
+
+bool SendRPCRequestData(const std::string &path, const std::string &data, const LogSet &logs) {
     int rc;
     RequestState rs;
 
     {
         rs.logs = &logs;
-        rs.str = nlohmann::json(request).dump();
+        rs.str = &data;
 
         //if (rs.str.size() > MAX_REQUEST_SIZE_BYTES) {
         //    logs.e.f("Data too large to send\n");
@@ -113,6 +123,3 @@ done:
 
     return rs.success;
 }
-
-//////////////////////////////////////////////////////////////////////////
-//////////////////////////////////////////////////////////////////////////

@@ -15,6 +15,9 @@ struct RPCRequest;
 // The interface is deliberately simple.
 bool SendRPCRequest(const std::string &path, const RPCRequest &request, const LogSet &logs);
 
+// For testing purposes only.
+bool SendRPCRequestData(const std::string &path, const std::string &data, const LogSet &logs);
+
 //////////////////////////////////////////////////////////////////////////
 //////////////////////////////////////////////////////////////////////////
 

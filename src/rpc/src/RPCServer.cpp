@@ -13,6 +13,10 @@
 #include <nlohmann/json.hpp>
 #include <shared/popwarn.h>
 
+#include <shared/enum_def.h>
+#include <rpc/RPCServer.inl>
+#include <shared/enum_end.h>
+
 //////////////////////////////////////////////////////////////////////////
 //////////////////////////////////////////////////////////////////////////
 
@@ -41,7 +45,8 @@ void RPCHandler::ThreadOnConnect() {
 //////////////////////////////////////////////////////////////////////////
 //////////////////////////////////////////////////////////////////////////
 
-void RPCHandler::ThreadOnRequestRejected() {
+void RPCHandler::ThreadOnRequestRejected(RPCServerRejectReason reason) {
+    (void)reason;
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -94,7 +99,7 @@ class RPCServerImpl : public RPCServer {
     void CloseConnection(Connection *conn);
     void HandleMessage(const std::vector<unsigned char> &data);
     std::shared_ptr<RPCHandler> GetHandler() const;
-    void Reject();
+    void Reject(RPCServerRejectReason reason);
 
     static void HandleNewConnection(uv_stream_t *server_pipe, int status);
     static void HandleReadAlloc(uv_handle_t *handle, size_t suggested_size, uv_buf_t *buf);
@@ -246,7 +251,7 @@ void RPCServerImpl::HandleMessage(const std::vector<unsigned char> &data) {
         j_request = nlohmann::json::parse(data.begin(), data.end());
     } catch (const nlohmann::json::exception &exc) {
         LOG(RPCSV).f("JSON parse failed: %s\n", exc.what());
-        this->Reject();
+        this->Reject(RPCServerRejectReason_InvalidJSON);
         return;
     }
 
@@ -255,7 +260,7 @@ void RPCServerImpl::HandleMessage(const std::vector<unsigned char> &data) {
         request = j_request.get<RPCRequest>();
     } catch (const nlohmann::json::exception &exc) {
         LOG(RPCSV).f("Request parse failed: %s\n", exc.what());
-        this->Reject();
+        this->Reject(RPCServerRejectReason_InvalidRequestJSON);
         return;
     }
 
@@ -276,9 +281,9 @@ std::shared_ptr<RPCHandler> RPCServerImpl::GetHandler() const {
 //////////////////////////////////////////////////////////////////////////
 //////////////////////////////////////////////////////////////////////////
 
-void RPCServerImpl::Reject() {
+void RPCServerImpl::Reject(RPCServerRejectReason reason) {
     if (std::shared_ptr<RPCHandler> handler = this->GetHandler()) {
-        handler->ThreadOnRequestRejected();
+        handler->ThreadOnRequestRejected(reason);
     }
 }
 
@@ -371,7 +376,7 @@ void RPCServerImpl::HandleRead(uv_stream_t *stream, ssize_t num_read, const uv_b
 
         if (conn->data.size() > MAX_REQUEST_SIZE_BYTES) {
             // Reject the message. It's just too large.
-            conn->server->Reject();
+            conn->server->Reject(RPCServerRejectReason_RequestTooLarge);
             conn->server->CloseConnection(conn);
         }
     }

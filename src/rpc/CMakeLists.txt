@@ -3,7 +3,7 @@ set(I include/rpc)
 
 add_library(rpc_lib
   ${S}/rpc.cpp ${I}/rpc.h
-  ${S}/RPCServer.cpp ${I}/RPCServer.h
+  ${S}/RPCServer.cpp ${I}/RPCServer.h ${I}/RPCServer.inl
   ${S}/rpc_client.cpp ${I}/rpc_client.h
   ${S}/rpc_internal.cpp ${S}/rpc_internal.h
 )

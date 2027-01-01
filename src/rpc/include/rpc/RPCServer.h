@@ -11,6 +11,10 @@ struct RPCRequest;
 #include <memory>
 #include <string>
 
+#include <shared/enum_decl.h>
+#include "RPCServer.inl"
+#include <shared/enum_end.h>
+
 //////////////////////////////////////////////////////////////////////////
 //////////////////////////////////////////////////////////////////////////
 
@@ -27,7 +31,7 @@ class RPCHandler : public std::enable_shared_from_this<RPCHandler> {
     // Called to indicate a request was rejected.
     //
     // Default impl does nothing.
-    virtual void ThreadOnRequestRejected();
+    virtual void ThreadOnRequestRejected(RPCServerRejectReason reason);
 
     // Called to handle a request.
     virtual void ThreadHandleRequest(RPCRequest &&request) = 0;
